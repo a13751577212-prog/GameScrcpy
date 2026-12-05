@@ -29,8 +29,9 @@ public final class TextInjector {
     private static final long RESTORE_DELAY_MS = 600;
 
     // Keyboard helpers of some vendors rewrite the primary clip a second or two after a paste,
-    // leaving a fragment of the typed text behind. Check again once that has had time to happen.
-    private static final long[] SETTLE_DELAYS_MS = {800, 2_600};
+    // leaving a fragment of the typed text behind. Keep the sync away from the clip until that has
+    // had time to happen, so half a character never replaces what the user copied.
+    private static final long SYNC_HOLD_MS = 4_500;
 
     private final InputInjector injector;
     private final Clipboard clipboard;
@@ -142,28 +143,13 @@ public final class TextInjector {
             }
         }, typed == null ? 0 : RESTORE_DELAY_MS, TimeUnit.MILLISECONDS);
         if (typed != null) {
-            for (int i = 0; i < SETTLE_DELAYS_MS.length; ++i) {
-                final boolean last = i == SETTLE_DELAYS_MS.length - 1;
-                restorer.schedule(() -> settle(saved, generation, last), SETTLE_DELAYS_MS[i], TimeUnit.MILLISECONDS);
-            }
+            restorer.schedule(() -> release(generation), SYNC_HOLD_MS, TimeUnit.MILLISECONDS);
         }
     }
 
-    private void settle(ClipData saved, int generation, boolean last) {
-        if (pasteGeneration.get() != generation) {
-            return;
-        }
-        try {
-            // Put the clip back even if something in between changed it: keyboard helpers of some
-            // vendors write a fragment of the typed text a second or two after a paste, and leaving
-            // that behind would replace whatever the user copied with half a character.
-            clipboard.restore(saved);
-        } catch (RuntimeException e) {
-            Log.w("cannot put the clipboard back after pasting", e);
-        } finally {
-            if (last && pasteGeneration.get() == generation) {
-                clipboard.holdTransientText(false);
-            }
+    private void release(int generation) {
+        if (pasteGeneration.get() == generation) {
+            clipboard.holdTransientText(false);
         }
     }
 
