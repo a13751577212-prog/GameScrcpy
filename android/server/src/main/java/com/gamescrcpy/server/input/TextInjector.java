@@ -28,6 +28,10 @@ public final class TextInjector {
     // after injecting put the old text back first and the field pasted that instead.
     private static final long RESTORE_DELAY_MS = 600;
 
+    // Keyboard helpers of some vendors rewrite the primary clip a second or two after a paste,
+    // leaving a fragment of the typed text behind. Check again once that has had time to happen.
+    private static final long[] SETTLE_DELAYS_MS = {800, 2_600};
+
     private final InputInjector injector;
     private final Clipboard clipboard;
     private final Consumer<String> clipboardDenied;
@@ -133,11 +137,39 @@ public final class TextInjector {
             } catch (RuntimeException e) {
                 Log.w("cannot restore the clipboard", e);
             } finally {
-                if (pasteGeneration.get() == generation) {
+                if (expected == null && pasteGeneration.get() == generation) {
+                    // The typed text never made it out, so nothing else will touch the clip.
                     clipboard.holdTransientText(false);
                 }
             }
         }, expected == null ? 0 : RESTORE_DELAY_MS, TimeUnit.MILLISECONDS);
+        if (expected != null) {
+            for (int i = 0; i < SETTLE_DELAYS_MS.length; ++i) {
+                final boolean last = i == SETTLE_DELAYS_MS.length - 1;
+                restorer.schedule(() -> settle(saved, generation, expected, last),
+                        SETTLE_DELAYS_MS[i], TimeUnit.MILLISECONDS);
+            }
+        }
+    }
+
+    private void settle(ClipData saved, int generation, String typed, boolean last) {
+        if (pasteGeneration.get() != generation) {
+            return;
+        }
+        try {
+            final String current = clipboard.text();
+            if (current != null && !current.equals(typed) && (current.isEmpty() || typed.contains(current))) {
+                // Keep suppressing the sync while the clip holds a leftover fragment: forwarding it
+                // would replace the text the user copied on the computer with half a character.
+                clipboard.restore(saved);
+            }
+        } catch (RuntimeException e) {
+            Log.w("cannot check the clipboard after pasting", e);
+        } finally {
+            if (last && pasteGeneration.get() == generation) {
+                clipboard.holdTransientText(false);
+            }
+        }
     }
 
     private void pressCtrlV(int displayId) {
