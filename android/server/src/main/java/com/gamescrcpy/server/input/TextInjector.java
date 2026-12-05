@@ -24,9 +24,13 @@ public final class TextInjector {
     private static final int KEYCODE_V = 50;
 
     // The keyboard sends characters one at a time. Pasting each of them on its own let a slow field
-    // read the clip written for the next key, which repeated or reordered what was typed; a short
-    // burst is pasted in one go instead.
-    private static final long COALESCE_MS = 120;
+    // read the clip written for the next key, which repeated or reordered what was typed. It also
+    // made the phones input method treat every paste as its own candidate word, and it puts a space
+    // between candidate words, so "测试汉字" arrived as "测试 汉字". A whole phrase pasted in one go
+    // is inserted as it is, so the burst waits for a pause this long before pasting, and a character
+    // that ends a phrase is pasted at once instead of waiting for it.
+    private static final long COALESCE_MS = 400;
+    private static final String PHRASE_END = "，。！？；：、,.!?;:";
 
     private final InputInjector injector;
     private final Clipboard clipboard;
@@ -71,7 +75,16 @@ public final class TextInjector {
             seq = ++burst;
         }
         pending.incrementAndGet();
-        merger.schedule(() -> flush(seq, displayId), COALESCE_MS, TimeUnit.MILLISECONDS);
+        if (endsPhrase(text)) {
+            merger.execute(() -> flush(seq, displayId));
+        } else {
+            merger.schedule(() -> flush(seq, displayId), COALESCE_MS, TimeUnit.MILLISECONDS);
+        }
+    }
+
+    private static boolean endsPhrase(String text) {
+        final char last = text.charAt(text.length() - 1);
+        return Character.isWhitespace(last) || PHRASE_END.indexOf(last) >= 0;
     }
 
     private void flush(int seq, int displayId) {
