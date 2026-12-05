@@ -455,9 +455,9 @@ Item {
             readonly property bool cramped: width < 180
             // A narrow cell cannot hold the dot, the name and six buttons at their usual size, and
             // hiding buttons there was worse than a tighter footer: the screen and pop-out buttons
-            // were out of reach exactly when the window was shrunk. Everything shrinks instead, and
-            // only the recents button steps aside when there is really no room left.
-            readonly property int buttonSize: narrow ? 22 : Theme.size.controlSmall
+            // were out of reach exactly when the window was shrunk. The buttons shrink instead, in
+            // two steps, so none of them ever leaves the footer.
+            readonly property int buttonSize: cramped ? 20 : narrow ? 22 : Theme.size.controlSmall
             readonly property real labelInset: narrow ? Theme.space.md
                                                      : Theme.space.md + Theme.size.pillDot + Theme.space.sm
             // The strip between the name and the buttons is there for the follow-master click.
@@ -683,7 +683,6 @@ Item {
                     CellButton {
                         objectName: "gridRecents"
                         box: cell.buttonSize
-                        visible: !cell.cramped
                         iconName: "square"
                         tip: qsTr("Recent apps")
                         enabled: recentCommand.enabled
