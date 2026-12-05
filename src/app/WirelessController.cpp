@@ -123,6 +123,18 @@ int WirelessController::connectAll(const QStringList& addresses)
             targets.append(trimmed);
         }
     }
+    // Ask adb instead of trusting the caller's idea of who is online: right after a phone
+    // drops, the caller still counts it as connected, and asking it again is exactly what
+    // the user wants. A phone that is really attached is left alone.
+    QStringList attached;
+    if (const auto devices = m_adb.devices()) {
+        for (const adb::DeviceEntry& entry : *devices) {
+            attached.append(QString::fromStdString(entry.serial));
+        }
+    }
+    targets.erase(std::remove_if(targets.begin(), targets.end(),
+                                 [&attached](const QString& address) { return attached.contains(address); }),
+                  targets.end());
     if (targets.isEmpty()) {
         return 0;
     }

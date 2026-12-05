@@ -28,7 +28,7 @@ Column {
 
     function connectAllRecent() {
         const addresses = []
-        for (const entry of section.offlineRecent)
+        for (const entry of AppSettings.recentConnections)
             addresses.push(String(entry.address))
         WirelessController.connectAll(addresses)
     }
