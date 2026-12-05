@@ -25,21 +25,35 @@ jobs:
 
       - uses: gradle/actions/setup-gradle@v6
 
+      # Plugin resolution on hosted runners occasionally fails on a transient error, and the
+      # build gets nowhere without the Kotlin plugin. Three tries cost nothing when it works.
       - name: Build the server package
         working-directory: android
-        run: ./gradlew :server:assembleRelease --console=plain
+        run: |
+          for attempt in 1 2 3; do
+            ./gradlew :server:assembleRelease --console=plain && exit 0
+            echo "attempt $attempt failed, retrying" >&2
+            sleep 20
+          done
+          exit 1
+
+      - name: Collect the server package
+        run: |
+          apk=$(find android/server/build/outputs/apk -name "*.apk" | head -1)
+          test -n "$apk"
+          cp "$apk" gs-server.apk
+          ls -l gs-server.apk
 
       - name: Upload the server package
         uses: actions/upload-artifact@v4
         with:
           name: gs-server-apk
-          path: android/server/build/outputs/apk/release/server-release-unsigned.apk
+          path: gs-server.apk
           if-no-files-found: error
           retention-days: 30
 
-  patch:
+  app:
     name: Windows app-only build
-    needs: server
     runs-on: windows-2022
     timeout-minutes: 120
     env:
@@ -80,24 +94,36 @@ jobs:
         shell: pwsh
         run: cmake --build --preset ci --target GameScrcpy
 
+      - name: Upload the app
+        uses: actions/upload-artifact@v4
+        with:
+          name: GameScrcpy-exe
+          path: build/ci/bin/GameScrcpy.exe
+          if-no-files-found: error
+          retention-days: 30
+
+  patch:
+    name: Pack the small update patch
+    needs: [server, app]
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Fetch the app
+        uses: actions/download-artifact@v4
+        with:
+          name: GameScrcpy-exe
+          path: dist
+
       - name: Fetch the server package
         uses: actions/download-artifact@v4
         with:
           name: gs-server-apk
-          path: server-apk
-
-      - name: Place the server package next to the app
-        shell: pwsh
-        run: Copy-Item -LiteralPath server-apk\server-release-unsigned.apk -Destination build\ci\bin\gs-server.apk -Force
+          path: dist
 
       - name: Pack the small update patch
-        shell: pwsh
         run: |
-          $exe = Get-Item -LiteralPath build\ci\bin\GameScrcpy.exe
-          $apk = Get-Item -LiteralPath build\ci\bin\gs-server.apk
-          New-Item -ItemType Directory -Force -Path dist | Out-Null
-          Compress-Archive -LiteralPath @($exe.FullName, $apk.FullName) -DestinationPath dist\GameScrcpy-update-patch.zip -Force
-          Write-Host ("update patch packed from " + $exe.FullName + " and " + $apk.FullName)
+          cd dist
+          ls -l
+          zip -9 GameScrcpy-update-patch.zip GameScrcpy.exe gs-server.apk
 
       - name: Upload the small update patch
         uses: actions/upload-artifact@v4

@@ -577,13 +577,15 @@ Item {
 
                     // Follow the last thing the row drew instead of the padded label box, so the
                     // clickable strip grows with the window and no gap in the footer is dead.
-                    anchors.left: parent.left
-                    anchors.leftMargin: labelArea.x
-                                       + (screenButton.visible ? screenButton.x + screenButton.width
-                                                               : nameText.x + nameText.width)
-                                       + Theme.space.xs
-                    anchors.right: buttonRow.left
-                    anchors.rightMargin: Theme.space.xs
+                    // Position it rather than anchoring both edges: in a narrow cell the right
+                    // edge can sit left of the left edge, and an anchored item would then get a
+                    // negative width and silently stop responding.
+                    readonly property real labelRight: labelArea.x
+                                                       + (screenButton.visible
+                                                          ? screenButton.x + screenButton.width
+                                                          : nameText.x + nameText.width)
+                    x: Math.min(labelRight + Theme.space.xs, buttonRow.x)
+                    width: Math.max(0, buttonRow.x - x - Theme.space.xs)
                     anchors.verticalCenter: parent.verticalCenter
                     anchors.verticalCenterOffset: overlay.footerNudge
                     height: parent.height

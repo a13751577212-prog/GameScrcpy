@@ -401,7 +401,10 @@ Column {
                         small: true
                         tone: "ghost"
                         iconName: "link"
+                        // Phones join the adb list as they connect, so `offlineRecent` drains
+                        // while the batch runs: keep the button mounted until it settles.
                         visible: section.offlineRecent.length > 0
+                                 || WirelessController.connectAllState === "connecting"
                         enabled: WirelessController.connectAllState !== "connecting"
                         text: WirelessController.connectAllState === "connecting"
                               ? qsTr("Connecting %1 of %2")

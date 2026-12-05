@@ -20,7 +20,9 @@
 #include <chrono>
 #include <format>
 #include <string_view>
+#include <thread>
 #include <utility>
+#include <vector>
 
 namespace gs::app {
 
@@ -131,12 +133,14 @@ int WirelessController::connectAll(const QStringList& addresses)
     m_batchState = QStringLiteral("connecting");
     emit connectAllChanged();
     m_connectingAll = std::jthread([this, attempt, targets, client = m_adb](const std::stop_token& stop) {
+        // Workers get their own copy of the token so a later cancellation also reaches them.
+        const std::stop_token token = stop;
         std::vector<std::thread> workers;
         workers.reserve(targets.size());
         for (const QString& target : targets) {
-            workers.emplace_back([this, attempt, target, client, &stop] {
-                const adb::AdbResult<std::string> serial = client.connect(target.toStdString(), stop);
-                if (stop.stop_requested()) {
+            workers.emplace_back([this, attempt, target, client, token] {
+                const adb::AdbResult<std::string> serial = client.connect(target.toStdString(), token);
+                if (token.stop_requested()) {
                     return;
                 }
                 QMetaObject::invokeMethod(
