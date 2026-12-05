@@ -450,7 +450,10 @@ Item {
             readonly property real rate: entry.rate ?? -1
             readonly property bool following: !chosen && !away && entry.checked === true
             readonly property bool narrow: width < 300
-            readonly property real middleGap: Theme.size.controlSmall * 2 + Theme.space.md
+            // The strip between the name and the buttons is there for the follow-master click.
+            // A narrow cell gives up most of it so the buttons keep their room instead.
+            readonly property real middleGap: narrow ? Theme.space.xs
+                                                     : Theme.size.controlSmall * 2 + Theme.space.md
             // The phone picture keeps its own aspect ratio, so the frame follows it
             // instead of the whole cell. Without a live picture the whole cell is framed.
             readonly property bool hasPicture: (entry.pictureWidth ?? 0) > 0 && (entry.pictureHeight ?? 0) > 0
@@ -553,10 +556,11 @@ Item {
                 Item {
                     id: labelArea
 
-                    anchors.left: parent.left
-                    anchors.leftMargin: Theme.space.md + Theme.size.pillDot + Theme.space.sm
-                    anchors.right: buttonRow.left
-                    anchors.rightMargin: cell.middleGap
+                    // Positioned with an explicit width rather than anchored on both sides: a
+                    // narrow cell would otherwise give it a negative width, and everything inside
+                    // (the screen button above all) would stop being laid out or clicked.
+                    x: Theme.space.md + Theme.size.pillDot + Theme.space.sm
+                    width: Math.max(0, buttonRow.x - x - cell.middleGap)
                     anchors.verticalCenter: parent.verticalCenter
                     anchors.verticalCenterOffset: overlay.footerNudge
                     height: Math.max(0, overlay.footerHeight - 2 * Theme.space.xxs)
@@ -592,7 +596,6 @@ Item {
                         id: screenButton
 
                         objectName: "gridScreen"
-                        visible: !cell.narrow
                         x: Math.max(0, Math.min(nameText.width + Theme.space.xs,
                                    labelArea.width - width))
                         anchors.verticalCenter: parent.verticalCenter
@@ -665,7 +668,6 @@ Item {
 
                     CellButton {
                         objectName: "gridRecents"
-                        visible: !cell.narrow
                         iconName: "square"
                         tip: qsTr("Recent apps")
                         enabled: recentCommand.enabled
@@ -691,7 +693,6 @@ Item {
 
                     CellButton {
                         objectName: "gridExpand"
-                        visible: !cell.narrow
                         iconName: "popout"
                         tip: qsTr("Open in its own window")
                         onClicked: DeviceManager.showWindow(cell.entry.serial ?? "")
