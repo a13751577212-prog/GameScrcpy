@@ -59,8 +59,16 @@ public final class Clipboard implements ClipboardSync.Store {
     public void restore(ClipData saved) {
         if (saved == null) {
             manager.clearPrimaryClip();
+            return;
+        }
+        // Rebuild the clip instead of handing the same object back: a clip read from the system and
+        // then written again keeps its "remote device" extras, and some vendors only keep part of
+        // such a clip. A plain clip is what the user had before, and it restores as it was.
+        final CharSequence text = saved.getItemCount() > 0 ? saved.getItemAt(0).getText() : null;
+        if (text == null) {
+            manager.setPrimaryClip(saved);
         } else {
-            manager.setPrimaryClip(remote(saved));
+            manager.setPrimaryClip(ClipData.newPlainText(saved.getDescription().getLabel(), text));
         }
     }
 
