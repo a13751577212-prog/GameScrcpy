@@ -1834,6 +1834,10 @@ void DeviceManager::connectDevice(const QString& serial)
         return;
     }
     identify(row);
+    if (row.controller == nullptr || !row.controller->active()) {
+        // The screen stays off after the last session: start from what that session left.
+        row.screenOff = m_settings.keepsScreenOff(serial);
+    }
     if (row.controller == nullptr) {
         row.controller = new SessionController(m_adb, serial, m_package, m_graphics, this);
         row.controller->forceTouchBackend(m_touchBackend);
@@ -2008,9 +2012,9 @@ void DeviceManager::connectDevice(const QString& serial)
                 [this, serial](const protocol::DeviceStatus& status) { phoneStatusArrived(serial, status); });
     }
     if (!row.controller->active()) {
-        row.screenOff = false;
         row.orientation = 0;
         row.controller->setPictureSource(usePicture(row));
+        row.controller->setScreenOff(row.screenOff);
     }
     row.refusalProblem.clear();
     row.refusalAction.clear();
@@ -2137,6 +2141,9 @@ void DeviceManager::setScreenOff(const QString& serial, bool off)
         return;
     }
     Row& row = m_rows[static_cast<std::size_t>(index)];
+    if (off != row.screenOff) {
+        m_settings.setKeepsScreenOff(serial, off);
+    }
     row.screenOff = off;
     if (row.demo != nullptr) {
         qInfo("demo device: screen %s, not sent", off ? "off" : "on");

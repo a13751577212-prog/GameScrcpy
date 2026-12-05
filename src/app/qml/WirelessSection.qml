@@ -18,11 +18,20 @@ Column {
                                   && section.Window.visibility !== Window.Hidden
 
     readonly property var nearby: WirelessController.nearby
+    readonly property var offlineRecent: AppSettings.recentConnections.filter(
+                                             entry => DeviceManager.onlineSerials.indexOf(String(entry.address)) < 0)
     readonly property string pairTarget: typedPairing
                                          ? pairingAddress.text.trim()
                                          : nearby.length > 0
                                            ? nearby[Math.max(0, Math.min(phoneChoice.currentIndex, nearby.length - 1))].address
                                            : ""
+
+    function connectAllRecent() {
+        const addresses = []
+        for (const entry of section.offlineRecent)
+            addresses.push(String(entry.address))
+        WirelessController.connectAll(addresses)
+    }
 
     function connectTyped() {
         if (addressField.text.trim() !== "")
@@ -366,6 +375,7 @@ Column {
                 spacing: Theme.space.xs
 
                 RowLayout {
+                    Layout.fillWidth: true
                     spacing: Theme.space.sm
 
                     Icon {
@@ -380,6 +390,25 @@ Column {
                         color: Theme.colors.textPrimary
                         font.pixelSize: Theme.type.body.size
                         font.weight: Font.DemiBold
+                    }
+
+                    Item {
+                        Layout.fillWidth: true
+                    }
+
+                    Button {
+                        objectName: "connectAllRecent"
+                        small: true
+                        tone: "ghost"
+                        iconName: "link"
+                        visible: section.offlineRecent.length > 0
+                        enabled: WirelessController.connectAllState !== "connecting"
+                        text: WirelessController.connectAllState === "connecting"
+                              ? qsTr("Connecting %1 of %2")
+                                .arg(WirelessController.connectAllDone)
+                                .arg(WirelessController.connectAllTotal)
+                              : qsTr("Connect all")
+                        onClicked: section.connectAllRecent()
                     }
                 }
 
@@ -458,6 +487,22 @@ Column {
                     }
                 }
 
+                Text {
+                    Layout.fillWidth: true
+                    visible: WirelessController.connectAllState === "connected"
+                             || WirelessController.connectAllState === "partial"
+                    textFormat: Text.PlainText
+                    text: WirelessController.connectAllState === "connected"
+                          ? qsTr("All %1 phones are connected.").arg(WirelessController.connectAllTotal)
+                          : qsTr("Connected to %1 of %2 phones.")
+                            .arg(WirelessController.connectAllTotal - WirelessController.connectAllFailed)
+                            .arg(WirelessController.connectAllTotal)
+                    color: WirelessController.connectAllState === "connected" ? Theme.colors.successText
+                                                                                : Theme.colors.textSecondary
+                    font.pixelSize: Theme.type.caption.size
+                    wrapMode: Text.Wrap
+                }
+
                 RowLayout {
                     Layout.fillWidth: true
                     Layout.topMargin: Theme.space.sm
@@ -465,7 +510,6 @@ Column {
 
                     TextField {
                         id: addressField
-
                         Layout.fillWidth: true
                         mono: true
                         enabled: WirelessController.pendingAddress === ""

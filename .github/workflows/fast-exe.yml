@@ -11,8 +11,35 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  server:
+    name: Android server build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - uses: gradle/actions/setup-gradle@v6
+
+      - name: Build the server package
+        working-directory: android
+        run: ./gradlew :server:assembleRelease --console=plain
+
+      - name: Upload the server package
+        uses: actions/upload-artifact@v4
+        with:
+          name: gs-server-apk
+          path: android/server/build/outputs/apk/release/server-release-unsigned.apk
+          if-no-files-found: error
+          retention-days: 30
+
   patch:
     name: Windows app-only build
+    needs: server
     runs-on: windows-2022
     timeout-minutes: 120
     env:
@@ -53,13 +80,24 @@ jobs:
         shell: pwsh
         run: cmake --build --preset ci --target GameScrcpy
 
+      - name: Fetch the server package
+        uses: actions/download-artifact@v4
+        with:
+          name: gs-server-apk
+          path: server-apk
+
+      - name: Place the server package next to the app
+        shell: pwsh
+        run: Copy-Item -LiteralPath server-apk\server-release-unsigned.apk -Destination build\ci\bin\gs-server.apk -Force
+
       - name: Pack the small update patch
         shell: pwsh
         run: |
           $exe = Get-Item -LiteralPath build\ci\bin\GameScrcpy.exe
+          $apk = Get-Item -LiteralPath build\ci\bin\gs-server.apk
           New-Item -ItemType Directory -Force -Path dist | Out-Null
-          Compress-Archive -LiteralPath $exe.FullName -DestinationPath dist\GameScrcpy-update-patch.zip -Force
-          Write-Host ("update patch packed from " + $exe.FullName)
+          Compress-Archive -LiteralPath @($exe.FullName, $apk.FullName) -DestinationPath dist\GameScrcpy-update-patch.zip -Force
+          Write-Host ("update patch packed from " + $exe.FullName + " and " + $apk.FullName)
 
       - name: Upload the small update patch
         uses: actions/upload-artifact@v4

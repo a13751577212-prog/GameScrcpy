@@ -112,6 +112,63 @@ void WirelessController::cancel()
     emit stateChanged();
 }
 
+int WirelessController::connectAll(const QStringList& addresses)
+{
+    QStringList targets;
+    for (const QString& address : addresses) {
+        const QString trimmed = address.trimmed();
+        if (!trimmed.isEmpty() && !targets.contains(trimmed)) {
+            targets.append(trimmed);
+        }
+    }
+    if (targets.isEmpty()) {
+        return 0;
+    }
+    const std::uint64_t attempt = ++m_batchAttempt;
+    m_batchTotal = static_cast<int>(targets.size());
+    m_batchDone = 0;
+    m_batchFailed = 0;
+    m_batchState = QStringLiteral("connecting");
+    emit connectAllChanged();
+    m_connectingAll = std::jthread([this, attempt, targets, client = m_adb](const std::stop_token& stop) {
+        std::vector<std::thread> workers;
+        workers.reserve(targets.size());
+        for (const QString& target : targets) {
+            workers.emplace_back([this, attempt, target, client, &stop] {
+                const adb::AdbResult<std::string> serial = client.connect(target.toStdString(), stop);
+                if (stop.stop_requested()) {
+                    return;
+                }
+                QMetaObject::invokeMethod(
+                    this, [this, attempt, target, ok = static_cast<bool>(serial)] { batchStep(attempt, ok, target); },
+                    Qt::QueuedConnection);
+            });
+        }
+        for (std::thread& worker : workers) {
+            worker.join();
+        }
+    });
+    return static_cast<int>(targets.size());
+}
+
+void WirelessController::batchStep(std::uint64_t attempt, bool connected, const QString& address)
+{
+    if (attempt != m_batchAttempt) {
+        return;
+    }
+    ++m_batchDone;
+    if (connected) {
+        m_settings.rememberConnection(address);
+        m_connected = address;
+    } else {
+        ++m_batchFailed;
+    }
+    if (m_batchDone >= m_batchTotal) {
+        m_batchState = m_batchFailed == 0 ? QStringLiteral("connected") : QStringLiteral("partial");
+    }
+    emit connectAllChanged();
+}
+
 void WirelessController::disconnectDevice(const QString& serial)
 {
     m_disconnecting = std::jthread([serial = serial.toStdString(), client = m_adb] {

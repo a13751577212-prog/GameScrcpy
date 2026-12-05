@@ -908,7 +908,7 @@ void SessionController::start(session::TransportChoice transport, const settings
         return;
     }
     releaseSession();
-    m_screenOff = false;
+    m_screenAssumed = m_screenOff;
     m_orientation = protocol::OrientationMode::Follow;
     session::SessionOptions options;
     options.clientVersion = std::string(buildInfo().version);
@@ -1053,6 +1053,10 @@ void SessionController::setScreenOff(bool off)
         return;
     }
     m_screenOff = off;
+    // A state set before the phone starts streaming only records what the user wants;
+    // the phone was left dark by the last session, so sending it again would wake a
+    // screen the user turned on in the meantime.
+    m_screenAssumed = off && m_phase != session::SessionPhase::Streaming;
     sendScreen();
 }
 
@@ -1067,9 +1071,13 @@ void SessionController::setOrientation(protocol::OrientationMode mode)
 
 void SessionController::applyScreen()
 {
-    if (m_screenOff) {
-        sendScreen();
+    if (!m_screenOff) {
+        return;
     }
+    if (std::exchange(m_screenAssumed, false)) {
+        return;
+    }
+    sendScreen();
 }
 
 void SessionController::applyOrientation()

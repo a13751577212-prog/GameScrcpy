@@ -811,6 +811,31 @@ void AppSettings::setOtherVideoExpanded(bool expanded)
     emit otherVideoChanged();
 }
 
+bool AppSettings::keepsScreenOff(const QString& serial) const
+{
+    const auto& kept = m_file.document().screenKeptOff;
+    const auto found = kept.find(serial.toStdString());
+    return found != kept.end() && found->second.off;
+}
+
+void AppSettings::setKeepsScreenOff(const QString& serial, bool off)
+{
+    if (keepsScreenOff(serial) == off) {
+        return;
+    }
+    settings::Settings next = m_file.document();
+    const std::string key = serial.toStdString();
+    if (off) {
+        next.screenKeptOff[key] = settings::ScreenKeptOff{.off = true};
+        while (next.screenKeptOff.size() > 64) {
+            next.screenKeptOff.erase(next.screenKeptOff.begin());
+        }
+    } else if (next.screenKeptOff.erase(key) == 0) {
+        return;
+    }
+    m_file.update(next);
+}
+
 void AppSettings::capture(const QString& which)
 {
     const auto found = m_placed.find(which);

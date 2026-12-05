@@ -4,6 +4,7 @@
 
 #include <QObject>
 #include <QString>
+#include <QStringList>
 #include <QTimer>
 #include <QVariant>
 #include <QtQml/qqmlregistration.h>
@@ -28,6 +29,10 @@ class WirelessController : public QObject
     QML_ELEMENT
     QML_SINGLETON
     Q_PROPERTY(QString pendingAddress READ pendingAddress NOTIFY stateChanged FINAL)
+    Q_PROPERTY(QString connectAllState READ connectAllState NOTIFY connectAllChanged FINAL)
+    Q_PROPERTY(int connectAllTotal READ connectAllTotal NOTIFY connectAllChanged FINAL)
+    Q_PROPERTY(int connectAllDone READ connectAllDone NOTIFY connectAllChanged FINAL)
+    Q_PROPERTY(int connectAllFailed READ connectAllFailed NOTIFY connectAllChanged FINAL)
     Q_PROPERTY(QString problem READ problem NOTIFY stateChanged FINAL)
     Q_PROPERTY(QString action READ action NOTIFY stateChanged FINAL)
     Q_PROPERTY(QString detail READ detail NOTIFY stateChanged FINAL)
@@ -60,6 +65,10 @@ public:
     static WirelessController* create(QQmlEngine* qmlEngine, QJSEngine* jsEngine);
 
     [[nodiscard]] QString pendingAddress() const { return m_pending; }
+    [[nodiscard]] QString connectAllState() const { return m_batchState; }
+    [[nodiscard]] int connectAllTotal() const noexcept { return m_batchTotal; }
+    [[nodiscard]] int connectAllDone() const noexcept { return m_batchDone; }
+    [[nodiscard]] int connectAllFailed() const noexcept { return m_batchFailed; }
     [[nodiscard]] QString problem() const { return m_problem; }
     [[nodiscard]] QString action() const { return m_action; }
     [[nodiscard]] QString detail() const { return m_detail; }
@@ -81,6 +90,7 @@ public:
     [[nodiscard]] QString networkDetail() const { return m_networkDetail; }
 
     Q_INVOKABLE void connectTo(const QString& address);
+    Q_INVOKABLE int connectAll(const QStringList& addresses);
     Q_INVOKABLE void cancel();
     Q_INVOKABLE void disconnectDevice(const QString& serial);
     Q_INVOKABLE void pair(const QString& address, const QString& code);
@@ -93,6 +103,7 @@ public:
 
 signals:
     void stateChanged();
+    void connectAllChanged();
     void pairingChanged();
     void nearbyChanged();
     void discoveringChanged();
@@ -101,6 +112,7 @@ signals:
 
 private:
     void finished(std::uint64_t attempt, const adb::AdbResult<std::string>& serial);
+    void batchStep(std::uint64_t attempt, bool connected, const QString& address);
     void startPairing(const QString& address, const QString& code, bool byQrCode);
     void paired(std::uint64_t attempt, const QString& address, bool byQrCode, const adb::AdbResult<std::string>& result);
     void clearPairingOutcome();
@@ -120,6 +132,12 @@ private:
     AppSettings& m_settings;
     std::uint64_t m_attempt = 0;
     QString m_pending;
+    std::uint64_t m_batchAttempt = 0;
+    QString m_batchState;
+    int m_batchTotal = 0;
+    int m_batchDone = 0;
+    int m_batchFailed = 0;
+    std::jthread m_connectingAll;
     std::optional<adb::AdbError> m_connectError;
     QString m_problem;
     QString m_action;

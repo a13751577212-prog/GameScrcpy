@@ -89,6 +89,9 @@ public:
     [[nodiscard]] bool otherVideoExpanded() const;
     void setOtherVideoExpanded(bool expanded);
 
+    [[nodiscard]] bool keepsScreenOff(const QString& serial) const;
+    void setKeepsScreenOff(const QString& serial, bool off);
+
     [[nodiscard]] const std::map<std::string, std::string, std::less<>>& shortcuts() const;
     void setShortcuts(const std::map<std::string, std::string, std::less<>>& shortcuts);
     [[nodiscard]] const std::vector<std::string>& recentCommands() const;

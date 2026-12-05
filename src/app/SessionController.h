@@ -181,6 +181,7 @@ private:
     bool m_clipboardAsked = false;
     int m_clipboardReads = 0;
     bool m_screenOff = false;
+    bool m_screenAssumed = false;
     bool m_mouseReady = false;
     std::uint8_t m_mouseButtons = 0;
     protocol::OrientationMode m_orientation = protocol::OrientationMode::Follow;

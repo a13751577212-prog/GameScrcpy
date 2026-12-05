@@ -677,6 +677,18 @@ struct Wireless {
     friend bool operator==(const Wireless&, const Wireless&) = default;
 };
 
+struct ScreenKeptOff {
+    bool off = false;
+
+    template <typename V, typename Self>
+    static void visit(V& v, Self& m)
+    {
+        v.boolean("off", m.off);
+    }
+
+    friend bool operator==(const ScreenKeptOff&, const ScreenKeptOff&) = default;
+};
+
 struct OtherVideo {
     bool expanded = false;
 
@@ -1026,6 +1038,7 @@ struct Settings {
     WindowPlacement assistantWindow;
     WindowShares windowShares;
     Wireless wireless;
+    std::map<std::string, ScreenKeptOff, std::less<>> screenKeptOff;
     OtherVideo otherVideo;
     Palette palette;
     Hints hints;
@@ -1056,6 +1069,7 @@ struct Settings {
         v.object("assistantWindow", m.assistantWindow);
         v.object("windowShares", m.windowShares);
         v.object("wireless", m.wireless);
+        v.map("screenKeptOff", m.screenKeptOff, 128);
         v.object("otherVideo", m.otherVideo);
         v.object("palette", m.palette);
         v.object("hints", m.hints);

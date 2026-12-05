@@ -24,11 +24,8 @@ public final class ScreenPower {
             return;
         }
         turnedOff = false;
-        try {
-            power.set(true);
-            Log.i("screen turned back on");
-        } catch (PlatformException e) {
-            Log.w("cannot turn the screen back on", e);
-        }
+        // The user turned the screen off on purpose. Waking it when the cable goes away
+        // lights a room the user left, so the screen stays as it is until asked otherwise.
+        Log.i("the screen stays off after disconnecting");
     }
 }

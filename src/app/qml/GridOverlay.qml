@@ -113,6 +113,20 @@ Item {
         }
     }
 
+    Connections {
+        target: WirelessController
+
+        function onConnectAllChanged() {
+            if (WirelessController.connectAllState !== "connected" &&
+                WirelessController.connectAllState !== "partial")
+                return
+            const phones = WirelessController.connectAllTotal - WirelessController.connectAllFailed
+            overlay.toast(phones > 0 ? qsTr("Connected to %1 phone(s)").arg(phones)
+                                     : qsTr("No phone answered"),
+                          phones > 0 ? "link" : "triangle-alert")
+        }
+    }
+
     QtObject {
         id: internal
 
@@ -200,6 +214,13 @@ Item {
         target: cellMenu.serial
     }
 
+    CommandState {
+        id: networkCommand
+
+        command: "device.network"
+        target: cellMenu.serial
+    }
+
     Item {
         id: titleBar
 
@@ -246,8 +267,17 @@ Item {
             text: ""
             toolTip: qsTr("Reconnect disconnected devices")
             onClicked: {
+                // Phones that dropped off Wi-Fi are gone from adb's list, so the retry
+                // below cannot see them: ask each of them for a connection again.
+                const addresses = []
+                for (const entry of AppSettings.recentConnections) {
+                    if (DeviceManager.onlineSerials.indexOf(String(entry.address)) < 0)
+                        addresses.push(String(entry.address))
+                }
+                const wireless = WirelessController.connectAll(addresses)
                 const count = DeviceManager.retryGridConnections()
-                overlay.toast(count > 0 ? qsTr("Reconnecting %1 phone(s)").arg(count)
+                const total = count + wireless
+                overlay.toast(total > 0 ? qsTr("Reconnecting %1 phone(s)").arg(total)
                                         : DeviceManager.hasPendingReconnects() ? qsTr("Scanning for phones...")
                                                                                : qsTr("Nothing to reconnect"))
             }
@@ -545,8 +575,13 @@ Item {
                 Item {
                     id: midArea
 
-                    anchors.left: labelArea.right
-                    anchors.leftMargin: Theme.space.xs
+                    // Follow the last thing the row drew instead of the padded label box, so the
+                    // clickable strip grows with the window and no gap in the footer is dead.
+                    anchors.left: parent.left
+                    anchors.leftMargin: labelArea.x
+                                       + (screenButton.visible ? screenButton.x + screenButton.width
+                                                               : nameText.x + nameText.width)
+                                       + Theme.space.xs
                     anchors.right: buttonRow.left
                     anchors.rightMargin: Theme.space.xs
                     anchors.verticalCenter: parent.verticalCenter
@@ -760,6 +795,16 @@ Item {
             iconName: "x"
             text: qsTr("Disconnect this phone")
             onTriggered: DeviceManager.disconnectDevice(cellMenu.serial)
+        }
+
+        MenuSeparator {
+            visible: networkCommand.enabled
+            height: visible ? implicitHeight : 0
+        }
+
+        CommandMenuItem {
+            objectName: "gridMenuNetwork"
+            commandState: networkCommand
         }
     }
 

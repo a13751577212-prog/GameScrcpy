@@ -7678,6 +7678,14 @@
         <source>Could not reboot %1</source>
         <translation>无法重启 %1</translation>
     </message>
+    <message>
+        <source>Connected to %1 phone(s)</source>
+        <translation>已连上 %1 台</translation>
+    </message>
+    <message>
+        <source>No phone answered</source>
+        <translation>没有设备响应</translation>
+    </message>
 </context>
 <context>
     <name>GuideHero</name>
@@ -21204,6 +21212,22 @@
     <message>
         <source>adb: %1</source>
         <translation>adb：%1</translation>
+    </message>
+    <message>
+        <source>Connect all</source>
+        <translation>全部连接</translation>
+    </message>
+    <message>
+        <source>Connecting %1 of %2</source>
+        <translation>正在连接 %1/%2</translation>
+    </message>
+    <message>
+        <source>All %1 phones are connected.</source>
+        <translation>%1 台已全部连上。</translation>
+    </message>
+    <message>
+        <source>Connected to %1 of %2 phones.</source>
+        <translation>已连上 %1/%2 台。</translation>
     </message>
 </context>
 <context>
