@@ -401,9 +401,11 @@ Item {
         property string iconName
         property string tip
         property bool selected: false
+        // Shrinks in a narrow cell so every button still fits in the footer.
+        property int box: Theme.size.controlSmall
 
-        width: Theme.size.controlSmall
-        height: Theme.size.controlSmall
+        width: box
+        height: box
         hoverEnabled: true
         focusPolicy: Qt.TabFocus
         Accessible.name: tip
@@ -450,6 +452,14 @@ Item {
             readonly property real rate: entry.rate ?? -1
             readonly property bool following: !chosen && !away && entry.checked === true
             readonly property bool narrow: width < 300
+            readonly property bool cramped: width < 180
+            // A narrow cell cannot hold the dot, the name and six buttons at their usual size, and
+            // hiding buttons there was worse than a tighter footer: the screen and pop-out buttons
+            // were out of reach exactly when the window was shrunk. Everything shrinks instead, and
+            // only the recents button steps aside when there is really no room left.
+            readonly property int buttonSize: narrow ? 22 : Theme.size.controlSmall
+            readonly property real labelInset: narrow ? Theme.space.md
+                                                     : Theme.space.md + Theme.size.pillDot + Theme.space.sm
             // The strip between the name and the buttons is there for the follow-master click.
             // A narrow cell gives up most of it so the buttons keep their room instead.
             readonly property real middleGap: narrow ? Theme.space.xs
@@ -543,6 +553,7 @@ Item {
                     id: dot
 
                     objectName: "gridStatusDot"
+                    visible: !cell.narrow
                     x: Theme.space.md
                     anchors.verticalCenter: parent.verticalCenter
                     anchors.verticalCenterOffset: overlay.footerNudge
@@ -559,7 +570,7 @@ Item {
                     // Positioned with an explicit width rather than anchored on both sides: a
                     // narrow cell would otherwise give it a negative width, and everything inside
                     // (the screen button above all) would stop being laid out or clicked.
-                    x: Theme.space.md + Theme.size.pillDot + Theme.space.sm
+                    x: cell.labelInset
                     width: Math.max(0, buttonRow.x - x - cell.middleGap)
                     anchors.verticalCenter: parent.verticalCenter
                     anchors.verticalCenterOffset: overlay.footerNudge
@@ -599,6 +610,7 @@ Item {
                         x: Math.max(0, Math.min(nameText.width + Theme.space.xs,
                                    labelArea.width - width))
                         anchors.verticalCenter: parent.verticalCenter
+                        box: cell.buttonSize
                         iconName: "power"
                         tip: screenCommand.title
                         enabled: screenCommand.enabled
@@ -648,10 +660,11 @@ Item {
                     anchors.rightMargin: Theme.space.xs
                     anchors.verticalCenter: parent.verticalCenter
                     anchors.verticalCenterOffset: overlay.footerNudge
-                    spacing: Theme.space.xxs
+                    spacing: cell.narrow ? 0 : Theme.space.xxs
 
                     CellButton {
                         objectName: "gridPaw"
+                        box: cell.buttonSize
                         iconName: "paw-print"
                         selected: cell.chosen
                         tip: cell.chosen ? qsTr("Stop being the master") : qsTr("Make this the master")
@@ -660,6 +673,7 @@ Item {
 
                     CellButton {
                         objectName: "gridBack"
+                        box: cell.buttonSize
                         iconName: "arrow-left"
                         tip: qsTr("Back")
                         enabled: backCommand.enabled
@@ -668,6 +682,8 @@ Item {
 
                     CellButton {
                         objectName: "gridRecents"
+                        box: cell.buttonSize
+                        visible: !cell.cramped
                         iconName: "square"
                         tip: qsTr("Recent apps")
                         enabled: recentCommand.enabled
@@ -676,6 +692,7 @@ Item {
 
                     CellButton {
                         objectName: "gridHome"
+                        box: cell.buttonSize
                         iconName: "house"
                         tip: qsTr("Home")
                         enabled: homeCommand.enabled
@@ -686,6 +703,7 @@ Item {
                         id: moreButton
 
                         objectName: "gridMore"
+                        box: cell.buttonSize
                         iconName: "ellipsis"
                         tip: qsTr("More")
                         onClicked: overlay.openMenu(moreButton, cell.entry.serial ?? "")
@@ -693,6 +711,7 @@ Item {
 
                     CellButton {
                         objectName: "gridExpand"
+                        box: cell.buttonSize
                         iconName: "popout"
                         tip: qsTr("Open in its own window")
                         onClicked: DeviceManager.showWindow(cell.entry.serial ?? "")
