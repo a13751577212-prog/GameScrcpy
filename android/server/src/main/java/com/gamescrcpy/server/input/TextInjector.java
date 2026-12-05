@@ -25,8 +25,14 @@ public final class TextInjector {
     private static final int KEYCODE_V = 50;
 
     // The app reads the clipboard on its own thread once it handles the key, so restoring right
-    // after injecting put the old text back first and the field pasted that instead.
-    private static final long RESTORE_DELAY_MS = 600;
+    // after injecting put the old text back first and the field pasted that instead. Some input
+    // methods read it more than half a second later, so wait long enough to be behind them.
+    private static final long RESTORE_DELAY_MS = 2_000;
+
+    // The keyboard sends characters one at a time. Pasting each of them on its own let a slow field
+    // read the clip written for the next key, which repeated or reordered what was typed; a short
+    // burst is pasted in one go instead.
+    private static final long COALESCE_MS = 120;
 
     // Keyboard helpers of some vendors rewrite the primary clip a second or two after a paste,
     // leaving a fragment of the typed text behind. Keep the sync away from the clip until that has
@@ -45,6 +51,10 @@ public final class TextInjector {
         return thread;
     });
     private final AtomicInteger pasteGeneration = new AtomicInteger();
+    private final StringBuilder queued = new StringBuilder();
+    private ClipData savedClip;
+    private int burst;
+    private boolean burstOpen;
     private boolean deniedReported;
 
     public TextInjector(InputInjector injector, Clipboard clipboard, Consumer<String> clipboardDenied) {
@@ -67,8 +77,31 @@ public final class TextInjector {
                     injector.inject(event, displayId, InputInjector.MODE_ASYNC);
                 }
             });
-        } else {
-            submit(() -> paste(text, displayId));
+            return;
+        }
+        final int seq;
+        synchronized (queued) {
+            queued.append(text);
+            seq = ++burst;
+        }
+        pending.incrementAndGet();
+        restorer.schedule(() -> flush(seq, displayId), COALESCE_MS, TimeUnit.MILLISECONDS);
+    }
+
+    private void flush(int seq, int displayId) {
+        try {
+            final String text;
+            synchronized (queued) {
+                if (seq != burst) {
+                    // A later burst owns the queue and pastes the whole text itself.
+                    return;
+                }
+                text = queued.toString();
+                queued.setLength(0);
+            }
+            paste(text, displayId);
+        } finally {
+            pending.decrementAndGet();
         }
     }
 
@@ -98,53 +131,58 @@ public final class TextInjector {
     }
 
     private void paste(String text, int displayId) {
+        if (text.isEmpty()) {
+            return;
+        }
         if (clipboard == null) {
             reportDenied("text beyond the keyboard needs the clipboard, which is unavailable");
             return;
         }
         final int generation = pasteGeneration.incrementAndGet();
         clipboard.holdTransientText(true);
-        final ClipData saved;
+        if (!burstOpen) {
+            // Keep what the user had once per burst: saving the text of the previous key would have
+            // put a single leftover character back on the clipboard instead of their own text.
+            try {
+                savedClip = clipboard.get();
+                burstOpen = true;
+            } catch (RuntimeException e) {
+                reportDenied("the clipboard refused access: " + e.getMessage());
+                release(generation);
+                return;
+            }
+        }
         try {
-            saved = clipboard.get();
             clipboard.setText(text);
         } catch (RuntimeException e) {
             reportDenied("the clipboard refused access: " + e.getMessage());
-            if (pasteGeneration.get() == generation) {
-                clipboard.holdTransientText(false);
-            }
+            endBurst(generation);
             return;
         }
         if (!text.equals(clipboard.text())) {
             // Some systems drop a clipboard write from a background process without any error.
             reportDenied("the clipboard did not keep the text typed from the keyboard");
-            restore(saved, generation, null);
+            endBurst(generation);
             return;
         }
         pressCtrlV(displayId);
-        restore(saved, generation, text);
+        restorer.schedule(() -> endBurst(generation), RESTORE_DELAY_MS, TimeUnit.MILLISECONDS);
     }
 
-    private void restore(ClipData saved, int generation, String typed) {
-        restorer.schedule(() -> {
-            if (pasteGeneration.get() != generation) {
-                // A later paste owns the clipboard now and will restore it itself.
-                return;
-            }
-            try {
-                clipboard.restore(saved);
-            } catch (RuntimeException e) {
-                Log.w("cannot restore the clipboard", e);
-            } finally {
-                if (typed == null && pasteGeneration.get() == generation) {
-                    // The typed text never made it out, so nothing else will touch the clip.
-                    clipboard.holdTransientText(false);
-                }
-            }
-        }, typed == null ? 0 : RESTORE_DELAY_MS, TimeUnit.MILLISECONDS);
-        if (typed != null) {
-            restorer.schedule(() -> release(generation), SYNC_HOLD_MS, TimeUnit.MILLISECONDS);
+    private void endBurst(int generation) {
+        if (pasteGeneration.get() != generation) {
+            // A later paste owns the clipboard now and will put the original back itself.
+            return;
         }
+        try {
+            clipboard.restore(savedClip);
+        } catch (RuntimeException e) {
+            Log.w("cannot restore the clipboard", e);
+        } finally {
+            savedClip = null;
+            burstOpen = false;
+        }
+        restorer.schedule(() -> release(generation), SYNC_HOLD_MS, TimeUnit.MILLISECONDS);
     }
 
     private void release(int generation) {
