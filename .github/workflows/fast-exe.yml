@@ -23,17 +23,22 @@ jobs:
           distribution: temurin
           java-version: "17"
 
+      # Read-write, otherwise every run starts with an empty Gradle home and has to
+      # resolve the whole plugin set again: one network hiccup is then enough to fail.
       - uses: gradle/actions/setup-gradle@v6
+        with:
+          cache-read-only: false
 
-      # Plugin resolution on hosted runners occasionally fails on a transient error, and the
-      # build gets nowhere without the Kotlin plugin. Three tries cost nothing when it works.
+      # Plugin resolution on hosted runners does fail now and then. Back off further each
+      # time: the outages seen so far lasted well over a minute.
       - name: Build the server package
         working-directory: android
         run: |
-          for attempt in 1 2 3; do
+          delays="0 30 90 180"
+          for delay in $delays; do
+            sleep "$delay"
             ./gradlew :server:assembleRelease --console=plain && exit 0
-            echo "attempt $attempt failed, retrying" >&2
-            sleep 20
+            echo "attempt failed after ${delay}s of backoff, retrying" >&2
           done
           exit 1
 
