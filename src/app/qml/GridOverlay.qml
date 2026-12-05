@@ -69,6 +69,17 @@ Item {
         syncDialog.show()
     }
 
+    function connectOverNetwork(serial: string) {
+        if (serial === "")
+            return
+        const found = overlay.cellOf(serial)
+        const name = found !== null && found.name !== "" ? found.name : serial
+        internal.networkName = name
+        internal.networkWaiting = true
+        WirelessController.connectOverNetwork(serial, name)
+        overlay.toast(qsTr("Turning on network debugging on %1…").arg(name), "link")
+    }
+
     function editRemark(serial: string, at: Item) {
         if (serial === "")
             return
@@ -125,6 +136,24 @@ Item {
                                      : qsTr("No phone answered"),
                           phones > 0 ? "link" : "triangle-alert")
         }
+
+        function onNetworkChanged() {
+            if (!internal.networkWaiting)
+                return
+            const state = WirelessController.networkState
+            if (state === "connected") {
+                internal.networkWaiting = false
+                overlay.toast(qsTr("Connected to %1.").arg(internal.networkName), "check")
+            } else if (state === "notFound") {
+                internal.networkWaiting = false
+                overlay.toast(qsTr("Cannot find %1. Check the address and the network.").arg(internal.networkName),
+                              "triangle-alert")
+            } else if (state === "unavailable") {
+                internal.networkWaiting = false
+                overlay.toast(qsTr("Network debugging could not be turned on for %1.").arg(internal.networkName),
+                              "triangle-alert")
+            }
+        }
     }
 
     QtObject {
@@ -133,6 +162,8 @@ Item {
         property bool chromeAttached: false
         property string syncSerial
         property string remarkSerial
+        property bool networkWaiting: false
+        property string networkName
 
         function attachChrome() {
             if (chromeAttached || overlay.Window.window === null)
@@ -804,9 +835,13 @@ Item {
             height: visible ? implicitHeight : 0
         }
 
-        CommandMenuItem {
+        MenuItem {
             objectName: "gridMenuNetwork"
-            commandState: networkCommand
+            visible: networkCommand.enabled
+            height: visible ? implicitHeight : 0
+            iconName: networkCommand.icon
+            text: networkCommand.title
+            onTriggered: overlay.connectOverNetwork(cellMenu.serial)
         }
     }
 
