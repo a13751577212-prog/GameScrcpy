@@ -7515,6 +7515,22 @@
 <context>
     <name>GridOverlay</name>
     <message>
+        <source>Turning on network debugging on %1…</source>
+        <translation>正在为 %1 开启网络调试…</translation>
+    </message>
+    <message>
+        <source>Connected to %1.</source>
+        <translation>已连上 %1。</translation>
+    </message>
+    <message>
+        <source>Cannot find %1. Check the address and the network.</source>
+        <translation>找不到 %1。请检查地址和网络。</translation>
+    </message>
+    <message>
+        <source>Network debugging could not be turned on for %1.</source>
+        <translation>没能为 %1 开启网络调试。</translation>
+    </message>
+    <message>
         <source>Sync master: %1</source>
         <translation>同步主控：%1</translation>
     </message>
