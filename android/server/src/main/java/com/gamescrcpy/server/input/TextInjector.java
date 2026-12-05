@@ -24,12 +24,11 @@ public final class TextInjector {
     private static final int KEYCODE_V = 50;
 
     // The keyboard sends characters one at a time. Pasting each of them on its own let a slow field
-    // read the clip written for the next key, which repeated or reordered what was typed. It also
-    // made the phones input method treat every paste as its own candidate word, and it puts a space
-    // between candidate words, so "测试汉字" arrived as "测试 汉字". A whole phrase pasted in one go
-    // is inserted as it is, so the burst waits for a pause this long before pasting, and a character
-    // that ends a phrase is pasted at once instead of waiting for it.
-    private static final long COALESCE_MS = 400;
+    // read the clip written for the next key, which repeated or reordered what was typed; a short
+    // burst is pasted in one go instead. Only a field that draws its own input (the search box of a
+    // browser) splits a pasted burst into words and puts a space between them, so the wait stays
+    // short: everyone else inserts a burst as it is and should not be kept waiting for it.
+    private static final long COALESCE_MS = 100;
     private static final String PHRASE_END = "，。！？；：、,.!?;:";
 
     private final InputInjector injector;
