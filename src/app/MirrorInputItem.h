@@ -83,6 +83,7 @@ private:
 
     void cancel();
     void releaseKeys();
+    [[nodiscard]] bool composedByInputMethod(const QKeyEvent* event) const;
     void follow(QPointF position);
     [[nodiscard]] bool pressRelative(QMouseEvent* event, bool down);
 
@@ -90,6 +91,8 @@ private:
     QPointF m_lastPress;
     bool m_capturing = false;
     bool m_typing = false;
+    bool m_composing = false;
+    bool m_imeSeen = false;
     bool m_touching = false;
     bool m_relative = false;
     int m_turn = 0;

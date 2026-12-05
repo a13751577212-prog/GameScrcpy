@@ -244,6 +244,8 @@ void MirrorInputItem::setTyping(bool on)
     m_typing = on;
     if (!on) {
         releaseKeys();
+        m_composing = false;
+        m_imeSeen = false;
     }
     setFlag(ItemAcceptsInputMethod, on);
     if (hasActiveFocus()) {
@@ -401,6 +403,13 @@ void MirrorInputItem::keyPressEvent(QKeyEvent* event)
         event->ignore();
         return;
     }
+    if (composedByInputMethod(event)) {
+        // The input method owns this key: the space that picks a candidate is not a space the user
+        // wants to type, and its character never arrives here, so forwarding it as KEYCODE_SPACE
+        // put one space after every character typed with a Chinese input method.
+        event->accept();
+        return;
+    }
     if (typesText(event->text(), event->modifiers())) {
         emit typed(event->text());
         event->accept();
@@ -441,15 +450,46 @@ void MirrorInputItem::keyReleaseEvent(QKeyEvent* event)
 
 void MirrorInputItem::inputMethodEvent(QInputMethodEvent* event)
 {
-    if (m_typing && !event->commitString().isEmpty()) {
-        emit typed(event->commitString());
+    m_composing = !event->preeditString().isEmpty();
+    if (!event->commitString().isEmpty()) {
+        m_composing = false;
+        m_imeSeen = true;
+        if (m_typing) {
+            emit typed(event->commitString());
+        }
+    } else if (m_composing) {
+        m_imeSeen = true;
     }
     event->accept();
+}
+
+bool MirrorInputItem::composedByInputMethod(const QKeyEvent* event) const
+{
+    if (m_composing) {
+        return true;
+    }
+    if (event->text().isEmpty() && m_imeSeen) {
+        switch (event->key()) {
+        case Qt::Key_Space:
+        case Qt::Key_Return:
+        case Qt::Key_Enter:
+        case Qt::Key_Backspace:
+        case Qt::Key_Tab:
+            // A key that produces a character always reports it here, even with an input method
+            // loaded. An empty one was consumed to finish a composition, so it is not text.
+            return true;
+        default:
+            break;
+        }
+    }
+    return false;
 }
 
 void MirrorInputItem::focusOutEvent(QFocusEvent* event)
 {
     releaseKeys();
+    m_composing = false;
+    m_imeSeen = false;
     if (std::exchange(m_buttons, 0) != 0) {
         emit mouseButtonsChanged(0);
     }
