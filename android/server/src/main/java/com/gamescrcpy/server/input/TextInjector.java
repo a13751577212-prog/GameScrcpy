@@ -1,6 +1,5 @@
 package com.gamescrcpy.server.input;
 
-import android.content.ClipData;
 import android.os.SystemClock;
 import android.view.InputDevice;
 import android.view.KeyCharacterMap;
@@ -24,20 +23,10 @@ public final class TextInjector {
     private static final int KEYCODE_CTRL_LEFT = 113;
     private static final int KEYCODE_V = 50;
 
-    // The app reads the clipboard on its own thread once it handles the key, so restoring right
-    // after injecting put the old text back first and the field pasted that instead. Some input
-    // methods read it more than half a second later, so wait long enough to be behind them.
-    private static final long RESTORE_DELAY_MS = 2_000;
-
     // The keyboard sends characters one at a time. Pasting each of them on its own let a slow field
     // read the clip written for the next key, which repeated or reordered what was typed; a short
     // burst is pasted in one go instead.
     private static final long COALESCE_MS = 120;
-
-    // Keyboard helpers of some vendors rewrite the primary clip a second or two after a paste,
-    // leaving a fragment of the typed text behind. Keep the sync away from the clip until that has
-    // had time to happen, so half a character never replaces what the user copied.
-    private static final long SYNC_HOLD_MS = 4_500;
 
     private final InputInjector injector;
     private final Clipboard clipboard;
@@ -45,16 +34,13 @@ public final class TextInjector {
     private final KeyCharacterMap keys = KeyCharacterMap.load(KeyCharacterMap.VIRTUAL_KEYBOARD);
     private final BlockingQueue<Runnable> tasks = new LinkedBlockingQueue<>();
     private final AtomicInteger pending = new AtomicInteger();
-    private final ScheduledExecutorService restorer = Executors.newSingleThreadScheduledExecutor(runnable -> {
-        final Thread thread = new Thread(runnable, "gs-text-restore");
+    private final ScheduledExecutorService merger = Executors.newSingleThreadScheduledExecutor(runnable -> {
+        final Thread thread = new Thread(runnable, "gs-text-merge");
         thread.setDaemon(true);
         return thread;
     });
-    private final AtomicInteger pasteGeneration = new AtomicInteger();
     private final StringBuilder queued = new StringBuilder();
-    private ClipData savedClip;
     private int burst;
-    private boolean burstOpen;
     private boolean deniedReported;
 
     public TextInjector(InputInjector injector, Clipboard clipboard, Consumer<String> clipboardDenied) {
@@ -85,7 +71,7 @@ public final class TextInjector {
             seq = ++burst;
         }
         pending.incrementAndGet();
-        restorer.schedule(() -> flush(seq, displayId), COALESCE_MS, TimeUnit.MILLISECONDS);
+        merger.schedule(() -> flush(seq, displayId), COALESCE_MS, TimeUnit.MILLISECONDS);
     }
 
     private void flush(int seq, int displayId) {
@@ -138,57 +124,24 @@ public final class TextInjector {
             reportDenied("text beyond the keyboard needs the clipboard, which is unavailable");
             return;
         }
-        final int generation = pasteGeneration.incrementAndGet();
-        clipboard.holdTransientText(true);
-        if (!burstOpen) {
-            // Keep what the user had once per burst: saving the text of the previous key would have
-            // put a single leftover character back on the clipboard instead of their own text.
-            try {
-                savedClip = clipboard.get();
-                burstOpen = true;
-            } catch (RuntimeException e) {
-                reportDenied("the clipboard refused access: " + e.getMessage());
-                release(generation);
-                return;
-            }
-        }
         try {
+            // The clip keeps the typed text afterwards instead of getting the previous clip back:
+            // restoring it handed a fresh copy of the old text to the keyboard, which showed it on
+            // its clipboard bar and pasted it next to what was typed next. The value is tagged as
+            // ours so the phone-to-desktop sync ignores it, and the tag is dropped once the desktop
+            // sends its own clip or the phone copies something else, so real copies still travel.
+            clipboard.markTransient(text);
             clipboard.setText(text);
         } catch (RuntimeException e) {
             reportDenied("the clipboard refused access: " + e.getMessage());
-            endBurst(generation);
             return;
         }
         if (!text.equals(clipboard.text())) {
             // Some systems drop a clipboard write from a background process without any error.
             reportDenied("the clipboard did not keep the text typed from the keyboard");
-            endBurst(generation);
             return;
         }
         pressCtrlV(displayId);
-        restorer.schedule(() -> endBurst(generation), RESTORE_DELAY_MS, TimeUnit.MILLISECONDS);
-    }
-
-    private void endBurst(int generation) {
-        if (pasteGeneration.get() != generation) {
-            // A later paste owns the clipboard now and will put the original back itself.
-            return;
-        }
-        try {
-            clipboard.restore(savedClip);
-        } catch (RuntimeException e) {
-            Log.w("cannot restore the clipboard", e);
-        } finally {
-            savedClip = null;
-            burstOpen = false;
-        }
-        restorer.schedule(() -> release(generation), SYNC_HOLD_MS, TimeUnit.MILLISECONDS);
-    }
-
-    private void release(int generation) {
-        if (pasteGeneration.get() == generation) {
-            clipboard.holdTransientText(false);
-        }
     }
 
     private void pressCtrlV(int displayId) {

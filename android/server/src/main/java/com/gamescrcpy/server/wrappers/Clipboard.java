@@ -16,7 +16,7 @@ public final class Clipboard implements ClipboardSync.Store {
     private static final String LABEL = "GameScrcpy";
 
     private final ClipboardManager manager;
-    private volatile boolean transientText;
+    private volatile String transientText;
 
     private Clipboard(ClipboardManager manager) {
         this.manager = manager;
@@ -37,10 +37,6 @@ public final class Clipboard implements ClipboardSync.Store {
         }
     }
 
-    public ClipData get() {
-        return manager.getPrimaryClip();
-    }
-
     @Override
     public String text() {
         final ClipData clip = manager.getPrimaryClip();
@@ -56,29 +52,18 @@ public final class Clipboard implements ClipboardSync.Store {
         manager.setPrimaryClip(remote(ClipData.newPlainText(LABEL, text)));
     }
 
-    public void restore(ClipData saved) {
-        if (saved == null) {
-            manager.clearPrimaryClip();
-            return;
-        }
-        // Rebuild the clip instead of handing the same object back: a clip read from the system and
-        // then written again keeps its "remote device" extras, and some vendors only keep part of
-        // such a clip. A plain clip is what the user had before, and it restores as it was.
-        final CharSequence text = saved.getItemCount() > 0 ? saved.getItemAt(0).getText() : null;
-        if (text == null) {
-            manager.setPrimaryClip(saved);
-        } else {
-            manager.setPrimaryClip(ClipData.newPlainText(saved.getDescription().getLabel(), text));
-        }
-    }
-
-    public void holdTransientText(boolean holding) {
-        transientText = holding;
+    public void markTransient(String text) {
+        transientText = text;
     }
 
     @Override
-    public boolean holdsTransientText() {
+    public String transientText() {
         return transientText;
+    }
+
+    @Override
+    public void clearTransientText() {
+        transientText = null;
     }
 
     @Override

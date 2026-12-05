@@ -15,7 +15,10 @@ public final class ClipboardSync {
 
         void setText(String text);
 
-        boolean holdsTransientText();
+        /** Text this process put on the clip to paste what was typed, so it is not a user copy. */
+        String transientText();
+
+        void clearTransientText();
 
         void addListener(Runnable changed);
     }
@@ -73,6 +76,7 @@ public final class ClipboardSync {
         synchronized (this) {
             shared = message.text;
         }
+        store.clearTransientText();
         store.setText(message.text);
         final ClipboardAck ack = new ClipboardAck();
         ack.sequence = message.sequence;
@@ -99,13 +103,16 @@ public final class ClipboardSync {
     }
 
     private void changed() {
-        if (store.holdsTransientText()) {
-            return;
-        }
         final String text = read();
         if (text == null) {
             return;
         }
+        if (text.equals(store.transientText())) {
+            // Written here to paste what was typed: not a copy, so it must not reach the desktop.
+            return;
+        }
+        // Something else is on the clip now, so a real copy replaced the typed text.
+        store.clearTransientText();
         synchronized (this) {
             if (!connected || text.equals(shared)) {
                 return;

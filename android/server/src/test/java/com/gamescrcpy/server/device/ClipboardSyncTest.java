@@ -2,6 +2,7 @@ package com.gamescrcpy.server.device;
 
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import android.view.KeyEvent;
@@ -20,7 +21,7 @@ class ClipboardSyncTest {
 
     private static final class FakeStore implements ClipboardSync.Store {
         String text;
-        boolean transientText;
+        String transientText;
         boolean refuseReading;
         boolean refuseWatching;
         Runnable listener;
@@ -32,7 +33,8 @@ class ClipboardSyncTest {
             return text;
         }
         @Override public void setText(String newText) { text = newText; }
-        @Override public boolean holdsTransientText() { return transientText; }
+        @Override public String transientText() { return transientText; }
+        @Override public void clearTransientText() { transientText = null; }
         @Override public void addListener(Runnable changed) {
             if (refuseWatching) {
                 throw new SecurityException("no clipboard listener");
@@ -114,13 +116,23 @@ class ClipboardSyncTest {
     void textInjectionsOwnWritesAreNotReported() {
         store.text = "kept";
         sync.controlConnected();
-        store.transientText = true;
+        store.transientText = "你好";
         store.text = "你好";
         store.notifyChanged();
-        store.text = "kept";
-        store.transientText = false;
-        store.notifyChanged();
         assertTrue(peer.sent.isEmpty());
+    }
+
+    @Test
+    void aCopyAfterTypingReplacesTheTypedTextAndTravels() {
+        store.text = "kept";
+        sync.controlConnected();
+        store.transientText = "你好";
+        store.text = "你好";
+        store.notifyChanged();
+        store.text = "copied later";
+        store.notifyChanged();
+        assertEquals(List.of("copied later"), peer.clips());
+        assertNull(store.transientText);
     }
 
     @Test
