@@ -124,47 +124,42 @@ public final class TextInjector {
         restore(saved, generation, text);
     }
 
-    private void restore(ClipData saved, int generation, String expected) {
+    private void restore(ClipData saved, int generation, String typed) {
         restorer.schedule(() -> {
             if (pasteGeneration.get() != generation) {
                 // A later paste owns the clipboard now and will restore it itself.
                 return;
             }
             try {
-                if (expected == null || expected.equals(clipboard.text())) {
-                    clipboard.restore(saved);
-                }
+                clipboard.restore(saved);
             } catch (RuntimeException e) {
                 Log.w("cannot restore the clipboard", e);
             } finally {
-                if (expected == null && pasteGeneration.get() == generation) {
+                if (typed == null && pasteGeneration.get() == generation) {
                     // The typed text never made it out, so nothing else will touch the clip.
                     clipboard.holdTransientText(false);
                 }
             }
-        }, expected == null ? 0 : RESTORE_DELAY_MS, TimeUnit.MILLISECONDS);
-        if (expected != null) {
+        }, typed == null ? 0 : RESTORE_DELAY_MS, TimeUnit.MILLISECONDS);
+        if (typed != null) {
             for (int i = 0; i < SETTLE_DELAYS_MS.length; ++i) {
                 final boolean last = i == SETTLE_DELAYS_MS.length - 1;
-                restorer.schedule(() -> settle(saved, generation, expected, last),
-                        SETTLE_DELAYS_MS[i], TimeUnit.MILLISECONDS);
+                restorer.schedule(() -> settle(saved, generation, last), SETTLE_DELAYS_MS[i], TimeUnit.MILLISECONDS);
             }
         }
     }
 
-    private void settle(ClipData saved, int generation, String typed, boolean last) {
+    private void settle(ClipData saved, int generation, boolean last) {
         if (pasteGeneration.get() != generation) {
             return;
         }
         try {
-            final String current = clipboard.text();
-            if (current != null && !current.equals(typed) && (current.isEmpty() || typed.contains(current))) {
-                // Keep suppressing the sync while the clip holds a leftover fragment: forwarding it
-                // would replace the text the user copied on the computer with half a character.
-                clipboard.restore(saved);
-            }
+            // Put the clip back even if something in between changed it: keyboard helpers of some
+            // vendors write a fragment of the typed text a second or two after a paste, and leaving
+            // that behind would replace whatever the user copied with half a character.
+            clipboard.restore(saved);
         } catch (RuntimeException e) {
-            Log.w("cannot check the clipboard after pasting", e);
+            Log.w("cannot put the clipboard back after pasting", e);
         } finally {
             if (last && pasteGeneration.get() == generation) {
                 clipboard.holdTransientText(false);
