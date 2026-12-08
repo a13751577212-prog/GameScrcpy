@@ -126,6 +126,7 @@ private:
     void networkDirectDone(std::uint64_t attempt, const QString& found, bool plainTcp);
     void networkTick();
     void startSweep(const QString& address);
+    void learnPortRange(const adb::AdbClient& client, const std::string& serial, const QString& id);
     void sweepTick();
     void sweepProbed(std::uint64_t attempt, const QString& found);
     void dropSweepSockets();
@@ -190,6 +191,8 @@ private:
     QStringList m_sweepQueue;
     std::uint64_t m_sweepAttempt = 0;
     std::uint32_t m_sweepPort = 0;
+    std::uint32_t m_sweepFirst = 0;
+    std::uint32_t m_sweepLast = 0;
     int m_sweepPending = 0;
     bool m_sweepBusy = false;
     bool m_sweepBatch = false;

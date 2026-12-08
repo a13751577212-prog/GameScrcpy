@@ -85,6 +85,8 @@ public:
     [[nodiscard]] QVariantList recentConnections() const;
     Q_INVOKABLE void forgetConnection(const QString& address);
     void rememberConnection(const QString& address, const QString& id = {});
+    // The ports a phone can hand to adbd, so a sweep does not look at ports it never uses.
+    Q_INVOKABLE void rememberPortRange(const QString& id, int first, int last);
     void nameConnection(const QString& address, const QString& name, const QString& id = {});
     [[nodiscard]] bool otherVideoExpanded() const;
     void setOtherVideoExpanded(bool expanded);

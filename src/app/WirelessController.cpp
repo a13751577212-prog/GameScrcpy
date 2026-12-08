@@ -13,6 +13,7 @@
 #include <QJSEngine>
 #include <QMetaObject>
 #include <QNetworkInterface>
+#include <QRegularExpression>
 #include <QRandomGenerator>
 #include <QTcpSocket>
 
@@ -40,6 +41,9 @@ constexpr std::size_t kMostLanHosts = 1024;
 // A wireless debugging port comes from the kernel's ephemeral range and changes every time
 // adbd starts, while the phone keeps its address: when the stored port is dead the port is
 // the only thing left to look for, and the address tells us where.
+// The kernel's default ephemeral range. Phones that narrowed it hand out ports from a
+// smaller window, and the range they use is remembered per phone, so this is only the
+// fallback for a phone that has never been asked.
 constexpr std::uint32_t kSweepFirstPort = 32768;
 constexpr std::uint32_t kSweepLastPort = 60999;
 constexpr std::uint32_t kSweepBatch = 1000;
@@ -587,6 +591,9 @@ void WirelessController::connectOverNetwork(const QString& serial, const QString
             id = info->id;
             // Read the address before `tcpip`, while the phone still answers on USB.
             wifi = wifiAddressOf(client, serial);
+            // Same reason: the phone is reachable right now, and its port range is what a
+            // later sweep needs when this link is gone.
+            learnPortRange(client, serial, QString::fromStdString(id));
             (void)client.tcpip(serial, kNetworkPort);
             if (tcpPortTook(client, serial)) {
                 ports.push_back(kNetworkPort);
@@ -772,6 +779,37 @@ void WirelessController::networkTick()
     probe();
 }
 
+void WirelessController::learnPortRange(const adb::AdbClient& client, const std::string& serial,
+                                        const QString& id)
+{
+    if (id.isEmpty()) {
+        return;
+    }
+    const adb::AdbResult<adb::ShellResult> value = client.shell(serial, "cat /proc/sys/net/ipv4/ip_local_port_range");
+    if (!value) {
+        return;
+    }
+    const QString text = QString::fromStdString(trimmed(value->out));
+    const QStringList parts = text.split(QRegularExpression(QStringLiteral("\\s+")), Qt::SkipEmptyParts);
+    if (parts.size() != 2) {
+        return;
+    }
+    bool firstOk = false;
+    bool lastOk = false;
+    const int first = parts.at(0).toInt(&firstOk);
+    const int last = parts.at(1).toInt(&lastOk);
+    if (!firstOk || !lastOk || first < 1024 || last > 65535 || last - first < 1024) {
+        return;
+    }
+    QMetaObject::invokeMethod(
+        this,
+        [this, id, first, last] {
+            m_settings.rememberPortRange(id, first, last);
+            qInfo().noquote() << "the ports of" << id << "come from" << first << "to" << last;
+        },
+        Qt::QueuedConnection);
+}
+
 void WirelessController::startSweep(const QString& address)
 {
     if (!m_sweepAddress.isEmpty()) {
@@ -796,12 +834,23 @@ void WirelessController::startSweep(const QString& address)
         return;
     }
     QString id;
+    std::uint32_t first = kSweepFirstPort;
+    std::uint32_t last = kSweepLastPort;
     for (const QVariant& entry : m_settings.recentConnections()) {
         const QVariantMap map = entry.toMap();
-        if (map.value(QStringLiteral("address")).toString() == address) {
-            id = map.value(QStringLiteral("id")).toString();
-            break;
+        if (map.value(QStringLiteral("address")).toString() != address) {
+            continue;
         }
+        id = map.value(QStringLiteral("id")).toString();
+        // A phone that narrowed its ephemeral range never hands out a port outside it, so
+        // half of the sweep can be skipped outright. Read from the phone while a link existed.
+        const int knownFirst = map.value(QStringLiteral("portFirst")).toInt();
+        const int knownLast = map.value(QStringLiteral("portLast")).toInt();
+        if (knownFirst >= 1024 && knownLast <= 65535 && knownLast - knownFirst >= 1024) {
+            first = static_cast<std::uint32_t>(knownFirst);
+            last = static_cast<std::uint32_t>(knownLast);
+        }
+        break;
     }
     if (id.isEmpty()) {
         return;
@@ -812,7 +861,9 @@ void WirelessController::startSweep(const QString& address)
     m_sweepProblem = m_problem;
     m_sweepAction = m_action;
     m_sweepDetail = m_detail;
-    m_sweepPort = kSweepFirstPort;
+    m_sweepFirst = first;
+    m_sweepLast = last;
+    m_sweepPort = first;
     m_sweepPending = 0;
     m_sweepBusy = false;
     ++m_sweepAttempt;
@@ -823,7 +874,8 @@ void WirelessController::startSweep(const QString& address)
     m_action.clear();
     m_detail.clear();
     m_pending = address;
-    qInfo().noquote() << "the port of" << m_sweepHost << "moved; looking for" << m_sweepId;
+    qInfo().noquote() << "the port of" << m_sweepHost << "moved; looking for" << m_sweepId << "in"
+                      << QStringLiteral("%1-%2").arg(m_sweepFirst).arg(m_sweepLast);
     m_sweepTicks.start();
     emit stateChanged();
 }
@@ -875,6 +927,9 @@ void WirelessController::sweepTick()
                     const adb::AdbResult<adb::DeviceInfo> info = adb::readDeviceInfo(client, *serial);
                     if (info && QString::fromStdString(info->id) == id) {
                         found = QString::fromStdString(target);
+                        // The phone answers again: read the range it hands out ports from, so
+                        // the next sweep can skip the rest of the ephemeral range.
+                        learnPortRange(client, *serial, id);
                         break;
                     }
                 }
@@ -886,8 +941,8 @@ void WirelessController::sweepTick()
         endSweep();
         return;
     }
-    if (m_sweepPort <= kSweepLastPort) {
-        const std::uint32_t end = std::min<std::uint32_t>(m_sweepPort + kSweepBatch, kSweepLastPort + 1);
+    if (m_sweepPort <= m_sweepLast) {
+        const std::uint32_t end = std::min<std::uint32_t>(m_sweepPort + kSweepBatch, m_sweepLast + 1);
         const QHostAddress host(m_sweepHost);
         for (; m_sweepPort < end; ++m_sweepPort) {
             auto* socket = new QTcpSocket(this);

@@ -514,6 +514,8 @@ QVariantList AppSettings::recentConnections() const
         list.append(QVariantMap{{QStringLiteral("address"), QString::fromStdString(address)},
                                 {QStringLiteral("name"), QString::fromStdString(connection.name)},
                                 {QStringLiteral("id"), QString::fromStdString(connection.id)},
+                                {QStringLiteral("portFirst"), connection.portFirst},
+                                {QStringLiteral("portLast"), connection.portLast},
                                 {QStringLiteral("lastUsed"), static_cast<qint64>(connection.lastUsed)}});
     }
     return list;
@@ -791,6 +793,35 @@ void AppSettings::rememberConnection(const QString& address, const QString& id)
                 ++it;
             }
         }
+    }
+    m_file.update(next);
+    emit wirelessChanged();
+}
+
+void AppSettings::rememberPortRange(const QString& id, int first, int last)
+{
+    if (id.isEmpty() || first < 1024 || last > settings::RecentConnection::kMaxPort || last - first < 1024) {
+        return;
+    }
+    settings::Settings next = m_file.document();
+    const std::string identity = id.left(settings::RecentConnection::kMaxIdLength).toStdString();
+    bool changed = false;
+    for (auto& entry : next.wireless.recent) {
+        settings::RecentConnection& connection = entry.second;
+        if (connection.id != identity) {
+            continue;
+        }
+        if (connection.portFirst == first && connection.portLast == last) {
+            return;
+        }
+        connection.portFirst = first;
+        connection.portLast = last;
+        changed = true;
+    }
+    if (!changed) {
+        // The phone has no entry yet; the next successful connection creates one, and the
+        // range will be read again then.
+        return;
     }
     m_file.update(next);
     emit wirelessChanged();

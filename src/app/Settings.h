@@ -647,12 +647,18 @@ struct RecentConnection {
     static constexpr std::size_t kMaxNameLength = 256;
     static constexpr std::size_t kMaxIdLength = 64;
     static constexpr std::int64_t kMaxTime = std::int64_t{1} << 40;
+    static constexpr std::int32_t kMaxPort = 65535;
 
     std::string name;
     // `ro.serialno` of the phone this address belongs to. Two phones of the same model
     // carry the same name, so the id is what tells their entries apart.
     std::string id;
     std::int64_t lastUsed = 0;
+    // The phone's ephemeral port range (`/proc/sys/net/ipv4/ip_local_port_range`), read while
+    // a link to it existed. Wireless debugging takes its port from this range, so a sweep can
+    // skip the ports the phone can never hand out. Zero means "not read yet".
+    std::int32_t portFirst = 0;
+    std::int32_t portLast = 0;
 
     template <typename V, typename Self>
     static void visit(V& v, Self& m)
@@ -660,6 +666,8 @@ struct RecentConnection {
         v.text("name", m.name, kMaxNameLength);
         v.text("id", m.id, kMaxIdLength);
         v.integer("lastUsed", m.lastUsed, 0, kMaxTime);
+        v.integer("portFirst", m.portFirst, 0, kMaxPort);
+        v.integer("portLast", m.portLast, 0, kMaxPort);
     }
 
     friend bool operator==(const RecentConnection&, const RecentConnection&) = default;
