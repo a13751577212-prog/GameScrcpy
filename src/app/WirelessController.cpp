@@ -84,10 +84,11 @@ std::string trimmed(std::string_view text)
     return std::string(text);
 }
 
-// Android 16 dropped plain-text adb over TCP: `tcpip` still answers "restarting in TCP
-// mode port: 5555" but adbd never takes the property, and 5555 stays shut. The only way
-// in is the TLS server the wireless debugging panel opens on a random port. Ask the phone
-// whether 5555 really took, so the older phones keep the fast path.
+// Some Android 16 builds lock service.adb.tcp.port (HyperOS 3 does; Android 16 on a
+// OnePlus still takes it): `tcpip` answers "restarting in TCP mode port: 5555" but adbd
+// never takes the property, and 5555 stays shut. On those the only way in is the TLS
+// server the wireless debugging panel opens on a random port. Ask the phone whether 5555
+// really took, so the phones that do take it keep the fast path.
 bool tcpPortTook(const adb::AdbClient& client, std::string_view serial)
 {
     for (int tries = 0; tries < 10; ++tries) {
@@ -565,26 +566,27 @@ void WirelessController::connectOverNetwork(const QString& serial, const QString
             if (tcpPortTook(client, serial)) {
                 ports.push_back(kNetworkPort);
             } else {
-                // Android 16 and later refuse plain-text adb. The wireless debugging panel
-                // opens a TLS port instead; the adb key from the USB link is trusted there
-                // already, so connecting needs no pairing code.
+                // Some Android 16 builds (HyperOS 3, for one) lock service.adb.tcp.port:
+                // `tcpip` answers "restarting in TCP mode port: 5555" and adbd still never
+                // listens there. The wireless debugging panel opens a TLS port instead, and
+                // the adb key from the USB link is trusted there already, so connecting needs
+                // no pairing code. That switch belongs to the user: read it, never flip it.
                 qInfo().noquote() << QString::fromStdString(id) << "refused the plain-text adb port;"
                                   << "trying wireless debugging";
                 if (!wirelessDebuggingOn(client, serial)) {
-                    // The switch in Developer options does nothing but write this value; the
-                    // phone's adbd opens its TLS server a moment later. Flipping it here is
-                    // the one step that used to be done by hand.
-                    qInfo().noquote() << "turning on wireless debugging for" << QString::fromStdString(id);
-                    (void)client.shell(serial, "settings put global adb_wifi_enabled 1");
-                }
-                ports = tlsPortsOf(client, serial);
-                for (int tries = 0; ports.empty() && tries < 10; ++tries) {
-                    // adbd starts the TLS server a moment after the setting lands.
-                    std::this_thread::sleep_for(std::chrono::milliseconds(300)); // source-rule-allow R9: adbd opens the port after the setting
-                    ports = tlsPortsOf(client, serial);
-                }
-                if (ports.empty()) {
+                    qInfo().noquote() << "wireless debugging is off on" << QString::fromStdString(id)
+                                      << "and is left alone";
                     needsWireless = true;
+                } else {
+                    ports = tlsPortsOf(client, serial);
+                    for (int tries = 0; ports.empty() && tries < 10; ++tries) {
+                        // adbd opens the TLS server a moment after the switch is turned on.
+                        std::this_thread::sleep_for(std::chrono::milliseconds(300)); // source-rule-allow R9: adbd opens the port after the setting
+                        ports = tlsPortsOf(client, serial);
+                    }
+                    if (ports.empty()) {
+                        needsWireless = true;
+                    }
                 }
             }
         } else {

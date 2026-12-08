@@ -644,10 +644,9 @@ Column {
                                             + "Wi-Fi network on the phone and choose Connect over the network "
                                             + "again.").arg(networkBox.phoneName)
                             case "needsWireless":
-                                return qsTr("%1 is on Android 16 or later, which no longer takes the plain adb port, "
-                                            + "and its wireless debugging port did not open. Open Developer "
-                                            + "options on the phone, turn on Wireless debugging, then choose "
-                                            + "Connect over the network again.")
+                                return qsTr("%1 does not take the plain adb port, and its wireless debugging "
+                                            + "port is not open. Open Developer options on the phone, turn on "
+                                            + "Wireless debugging, then choose Connect over the network again.")
                                        .arg(networkBox.phoneName)
                             case "unavailable":
                                 return qsTr("Network debugging could not be turned on for %1.").arg(networkBox.phoneName)
