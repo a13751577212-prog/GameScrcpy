@@ -423,14 +423,19 @@ Column {
 
                         required property var modelData
                         required property int index
-                        readonly property bool online: DeviceManager.onlineSerials.indexOf(modelData.address) >= 0
+                        // A phone that is already here under a different port is still the
+                        // same phone, so match on the serial before falling back to the address.
+                        readonly property string deviceId: {
+                            const raw = modelData["id"]
+                            return raw === undefined || raw === null ? "" : String(raw)
+                        }
+                        readonly property bool online: DeviceManager.onlineSerials.indexOf(String(modelData.address)) >= 0
+                                                       || (deviceId !== "" && DeviceManager.onlineDeviceIds.indexOf(deviceId) >= 0)
                         // Two phones of one model share their name: the tail of the serial
                         // is the only thing that tells their entries apart.
                         readonly property string label: {
                             const name = modelData.name !== "" ? modelData.name : qsTr("Wireless device")
-                            const raw = modelData["id"]
-                            const id = raw === undefined || raw === null ? "" : String(raw)
-                            return id !== "" ? name + " · " + id.slice(-4) : name
+                            return deviceId !== "" ? name + " · " + deviceId.slice(-4) : name
                         }
 
                         Layout.fillWidth: true
@@ -484,7 +489,17 @@ Column {
                                 small: true
                                 enabled: WirelessController.pendingAddress === ""
                                 text: qsTr("Connect")
-                                onClicked: WirelessController.connectTo(entry.modelData.address)
+                                onClicked: {
+                                    // The phone may be here under a new port, or plugged in by
+                                    // cable: hand it to WiFi direct instead of dialling a stale
+                                    // address that wireless debugging has since changed.
+                                    const serial = entry.deviceId !== ""
+                                                   ? DeviceManager.serialOfDeviceId(entry.deviceId) : ""
+                                    if (serial !== "")
+                                        DeviceManager.useWifiDirect(serial)
+                                    else
+                                        WirelessController.connectTo(entry.modelData.address)
+                                }
                             }
 
                             Button {

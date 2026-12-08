@@ -687,7 +687,7 @@ void WirelessController::networkDirectDone(std::uint64_t attempt, const QString&
     }
     if (!found.isEmpty()) {
         m_networkAddress = found;
-        m_settings.rememberConnection(found);
+        m_settings.rememberConnection(found, QString::fromStdString(m_networkId));
         qInfo().noquote() << "found" << m_networkPhone << "on the network at" << found;
         setNetwork(QStringLiteral("connected"));
         return;
@@ -810,7 +810,7 @@ void WirelessController::identified(std::uint64_t attempt, const QString& found,
     m_networkRounds.stop();
     dropProbes();
     m_networkAddress = found;
-    m_settings.rememberConnection(found);
+    m_settings.rememberConnection(found, QString::fromStdString(m_networkId));
     qInfo().noquote() << "found" << m_networkPhone << "on the network at" << found;
     setNetwork(QStringLiteral("connected"));
 }

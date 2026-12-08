@@ -7531,6 +7531,14 @@
         <translation>没能为 %1 开启网络调试。</translation>
     </message>
     <message>
+        <source>%1 now mirrors over Wi-Fi. You can unplug the cable.</source>
+        <translation>%1 已改用 WiFi 直连，可以拔线了。</translation>
+    </message>
+    <message>
+        <source>%1 is not connected right now, so it cannot switch to Wi-Fi.</source>
+        <translation>%1 现在不在线，没法切到 WiFi 直连。</translation>
+    </message>
+    <message>
         <source>%1 is not on Wi-Fi, so it cannot be reached over the network.</source>
         <translation>%1 没有连 WiFi，没法通过网络连上。</translation>
     </message>

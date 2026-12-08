@@ -84,7 +84,7 @@ public:
     void setWirelessCollapsed(bool collapsed);
     [[nodiscard]] QVariantList recentConnections() const;
     Q_INVOKABLE void forgetConnection(const QString& address);
-    void rememberConnection(const QString& address);
+    void rememberConnection(const QString& address, const QString& id = {});
     void nameConnection(const QString& address, const QString& name, const QString& id = {});
     [[nodiscard]] bool otherVideoExpanded() const;
     void setOtherVideoExpanded(bool expanded);

@@ -773,12 +773,25 @@ void AppSettings::forgetConnection(const QString& address)
     emit wirelessChanged();
 }
 
-void AppSettings::rememberConnection(const QString& address)
+void AppSettings::rememberConnection(const QString& address, const QString& id)
 {
     const auto now = std::chrono::system_clock::now().time_since_epoch();
     settings::Settings next = m_file.document();
     settings::rememberConnection(next.wireless, address.toStdString(),
                                  std::chrono::duration_cast<std::chrono::seconds>(now).count());
+    const std::string identity = id.left(settings::RecentConnection::kMaxIdLength).toStdString();
+    if (!identity.empty()) {
+        // One entry per phone: wireless debugging hands out a new port every time it is
+        // switched on, and keeping the old address around would leave dead rows behind.
+        next.wireless.recent[address.toStdString()].id = identity;
+        for (auto it = next.wireless.recent.begin(); it != next.wireless.recent.end();) {
+            if (it->first != address.toStdString() && it->second.id == identity) {
+                it = next.wireless.recent.erase(it);
+            } else {
+                ++it;
+            }
+        }
+    }
     m_file.update(next);
     emit wirelessChanged();
 }

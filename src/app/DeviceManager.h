@@ -149,6 +149,7 @@ class DeviceManager : public QAbstractListModel
     Q_PROPERTY(int deviceCount READ deviceCount NOTIFY countsChanged FINAL)
     Q_PROPERTY(int mirroringCount READ mirroringCount NOTIFY countsChanged FINAL)
     Q_PROPERTY(QStringList onlineSerials READ onlineSerials NOTIFY countsChanged FINAL)
+    Q_PROPERTY(QStringList onlineDeviceIds READ onlineDeviceIds NOTIFY countsChanged FINAL)
     Q_PROPERTY(QVariantMap leadDevice READ leadDevice NOTIFY countsChanged FINAL)
     Q_PROPERTY(QVariantList mirrors READ mirrors NOTIFY mirrorsChanged FINAL)
     Q_PROPERTY(QString gridMasterSerial READ gridMasterSerial NOTIFY gridMasterChanged FINAL)
@@ -224,6 +225,7 @@ public:
     [[nodiscard]] int deviceCount() const;
     [[nodiscard]] int mirroringCount() const;
     [[nodiscard]] QStringList onlineSerials() const;
+    [[nodiscard]] QStringList onlineDeviceIds() const;
     [[nodiscard]] QVariantMap leadDevice() const;
     [[nodiscard]] QVariantList mirrors() const;
     [[nodiscard]] std::vector<DeviceFacts> facts() const;
@@ -274,6 +276,8 @@ public:
     Q_INVOKABLE void setScreenOff(const QString& serial, bool off);
     Q_INVOKABLE void setOrientation(const QString& serial, int orientation);
     Q_INVOKABLE void setTransport(const QString& serial, int transport);
+    Q_INVOKABLE bool useWifiDirect(const QString& serial);
+    Q_INVOKABLE QString serialOfDeviceId(const QString& id) const;
     Q_INVOKABLE void showWindow(const QString& serial);
     Q_INVOKABLE void notifyMain(const QString& title, const QString& text);
     Q_INVOKABLE void showGrid();

@@ -75,9 +75,14 @@ Item {
         const found = overlay.cellOf(serial)
         const name = found !== null && found.name !== "" ? found.name : serial
         internal.networkName = name
-        internal.networkWaiting = true
-        WirelessController.connectOverNetwork(serial, name)
-        overlay.toast(qsTr("Turning on network debugging on %1…").arg(name), "link")
+        internal.networkWaiting = false
+        // The phone's server sends the picture over Wi-Fi on its own, so switching to WiFi
+        // direct is all it takes: no adb tcpip, no wireless debugging, and the cable can go.
+        if (DeviceManager.useWifiDirect(serial))
+            overlay.toast(qsTr("%1 now mirrors over Wi-Fi. You can unplug the cable.").arg(name), "wifi")
+        else
+            overlay.toast(qsTr("%1 is not connected right now, so it cannot switch to Wi-Fi.").arg(name),
+                          "triangle-alert")
     }
 
     function editRemark(serial: string, at: Item) {
