@@ -13,6 +13,7 @@
 #include <cstdint>
 #include <optional>
 #include <thread>
+#include <utility>
 #include <vector>
 
 class QJSEngine;
@@ -124,6 +125,12 @@ private:
     void directNetwork(std::uint64_t attempt, const std::string& wifi, const std::vector<std::uint16_t>& ports);
     void networkDirectDone(std::uint64_t attempt, const QString& found, bool plainTcp);
     void networkTick();
+    void startSweep(const QString& address);
+    void sweepTick();
+    void sweepProbed(std::uint64_t attempt, const QString& found);
+    void dropSweepSockets();
+    void stopSweep();
+    void endSweep();
     void probe();
     void dropProbes();
     void identify(std::vector<std::uint32_t> open);
@@ -174,6 +181,22 @@ private:
     QTimer m_networkRounds;
     std::chrono::steady_clock::time_point m_networkDeadline;
     std::vector<QTcpSocket*> m_probes;
+    QString m_sweepAddress;
+    QString m_sweepHost;
+    QString m_sweepId;
+    QString m_sweepProblem;
+    QString m_sweepAction;
+    QString m_sweepDetail;
+    QStringList m_sweepQueue;
+    std::uint64_t m_sweepAttempt = 0;
+    std::uint32_t m_sweepPort = 0;
+    int m_sweepPending = 0;
+    bool m_sweepBusy = false;
+    bool m_sweepBatch = false;
+    std::chrono::steady_clock::time_point m_sweepDeadline;
+    QTimer m_sweepTicks;
+    std::vector<std::pair<QTcpSocket*, std::uint16_t>> m_sweepSockets;
+    std::jthread m_sweepTask;
     std::vector<std::uint32_t> m_rejected;
     bool m_identifying = false;
     std::jthread m_disconnecting;

@@ -37,6 +37,14 @@ constexpr std::chrono::milliseconds kDiscoveryInterval{2000};
 constexpr std::chrono::milliseconds kNetworkRound{3000};
 constexpr std::chrono::minutes kNetworkSearch{5};
 constexpr std::size_t kMostLanHosts = 1024;
+// A wireless debugging port comes from the kernel's ephemeral range and changes every time
+// adbd starts, while the phone keeps its address: when the stored port is dead the port is
+// the only thing left to look for, and the address tells us where.
+constexpr std::uint32_t kSweepFirstPort = 32768;
+constexpr std::uint32_t kSweepLastPort = 60999;
+constexpr std::uint32_t kSweepBatch = 1000;
+constexpr std::chrono::milliseconds kSweepTick{120};
+constexpr std::chrono::milliseconds kSweepBudget{25000};
 
 // The phone's own Wi-Fi address, read while it is still on USB. Connecting straight to it
 // is what keeps two phones of the same model apart: a sweep of the subnet can only tell
@@ -202,6 +210,8 @@ WirelessController::WirelessController(adb::AdbClient adb, AppSettings& settings
     connect(&m_discovery, &QTimer::timeout, this, &WirelessController::poll);
     m_networkRounds.setInterval(kNetworkRound);
     connect(&m_networkRounds, &QTimer::timeout, this, &WirelessController::networkTick);
+    m_sweepTicks.setInterval(kSweepTick);
+    connect(&m_sweepTicks, &QTimer::timeout, this, &WirelessController::sweepTick);
 }
 
 WirelessController::~WirelessController()
@@ -223,6 +233,7 @@ void WirelessController::connectTo(const QString& address)
         return;
     }
     const std::uint64_t attempt = ++m_attempt;
+    stopSweep();
     m_pending = target;
     m_problem.clear();
     m_action.clear();
@@ -246,6 +257,7 @@ void WirelessController::cancel()
     }
     ++m_attempt;
     m_connecting.request_stop();
+    stopSweep();
     m_pending.clear();
     emit stateChanged();
 }
@@ -314,11 +326,19 @@ void WirelessController::batchStep(std::uint64_t attempt, bool connected, const 
         m_connected = address;
     } else {
         ++m_batchFailed;
+        m_sweepQueue.append(address);
     }
     if (m_batchDone >= m_batchTotal) {
         m_batchState = m_batchFailed == 0 ? QStringLiteral("connected") : QStringLiteral("partial");
     }
     emit connectAllChanged();
+    if (m_batchDone >= m_batchTotal && !m_sweepQueue.isEmpty()) {
+        const QString next = m_sweepQueue.takeFirst();
+        QTimer::singleShot(0, this, [this, next] {
+            m_sweepBatch = true;
+            startSweep(next);
+        });
+    }
 }
 
 void WirelessController::disconnectDevice(const QString& serial)
@@ -507,18 +527,23 @@ void WirelessController::finished(std::uint64_t attempt, const adb::AdbResult<st
     if (attempt != m_attempt) {
         return;
     }
+    const QString address = m_pending;
     m_pending.clear();
     if (serial) {
         m_connected = QString::fromStdString(*serial);
         m_settings.rememberConnection(m_connected);
-    } else {
-        m_connectError = serial.error();
-        const Advice advice = FailureAdvice::forWirelessConnect(serial.error());
-        m_problem = advice.problem;
-        m_action = advice.action;
-        m_detail = QString::fromStdString(serial.error().message);
+        emit stateChanged();
+        return;
     }
+    m_connectError = serial.error();
+    const Advice advice = FailureAdvice::forWirelessConnect(serial.error());
+    m_problem = advice.problem;
+    m_action = advice.action;
+    m_detail = QString::fromStdString(serial.error().message);
     emit stateChanged();
+    // A wireless debugging port moves whenever adbd restarts. Nothing answered at the old
+    // port, but the phone is still at the same address: look for the port it opened now.
+    startSweep(address);
 }
 
 void WirelessController::paired(std::uint64_t attempt, const QString& address, bool byQrCode,
@@ -745,6 +770,207 @@ void WirelessController::networkTick()
         return;
     }
     probe();
+}
+
+void WirelessController::startSweep(const QString& address)
+{
+    if (!m_sweepAddress.isEmpty()) {
+        if (address != m_sweepAddress && !m_sweepQueue.contains(address)) {
+            m_sweepQueue.append(address);
+        }
+        return;
+    }
+    const qsizetype colon = address.lastIndexOf(QLatin1Char(':'));
+    if (colon <= 0) {
+        return;
+    }
+    const QHostAddress host(address.left(colon));
+    bool ok = false;
+    const int port = address.mid(colon + 1).toInt(&ok);
+    if (!ok || host.protocol() != QAbstractSocket::IPv4Protocol) {
+        return;
+    }
+    // 5555 never moves: a phone that does not answer there has another problem entirely,
+    // and sweeping the whole range would only waste half a minute.
+    if (port == kNetworkPort) {
+        return;
+    }
+    QString id;
+    for (const QVariant& entry : m_settings.recentConnections()) {
+        const QVariantMap map = entry.toMap();
+        if (map.value(QStringLiteral("address")).toString() == address) {
+            id = map.value(QStringLiteral("id")).toString();
+            break;
+        }
+    }
+    if (id.isEmpty()) {
+        return;
+    }
+    m_sweepAddress = address;
+    m_sweepHost = host.toString();
+    m_sweepId = id;
+    m_sweepProblem = m_problem;
+    m_sweepAction = m_action;
+    m_sweepDetail = m_detail;
+    m_sweepPort = kSweepFirstPort;
+    m_sweepPending = 0;
+    m_sweepBusy = false;
+    ++m_sweepAttempt;
+    m_sweepDeadline = std::chrono::steady_clock::now() + kSweepBudget;
+    // The old port is gone, but the phone is not: say so instead of leaving an error that
+    // reads like the phone went away.
+    m_problem.clear();
+    m_action.clear();
+    m_detail.clear();
+    m_pending = address;
+    qInfo().noquote() << "the port of" << m_sweepHost << "moved; looking for" << m_sweepId;
+    m_sweepTicks.start();
+    emit stateChanged();
+}
+
+void WirelessController::stopSweep()
+{
+    m_sweepTicks.stop();
+    dropSweepSockets();
+    m_sweepAddress.clear();
+    m_sweepHost.clear();
+    m_sweepId.clear();
+    m_sweepQueue.clear();
+    m_sweepBusy = false;
+    m_sweepPending = 0;
+    m_sweepBatch = false;
+    ++m_sweepAttempt;
+}
+
+void WirelessController::sweepTick()
+{
+    std::vector<std::uint16_t> open;
+    for (const auto& probe : m_sweepSockets) {
+        if (probe.first->state() == QAbstractSocket::ConnectedState) {
+            open.push_back(probe.second);
+        }
+    }
+    dropSweepSockets();
+    if (!open.empty() && !m_sweepBusy) {
+        m_sweepBusy = true;
+        m_sweepPending = static_cast<int>(open.size());
+        const std::uint64_t attempt = m_sweepAttempt;
+        const std::string host = m_sweepHost.toStdString();
+        const QString id = m_sweepId;
+        m_sweepTask = std::jthread(
+            [this, attempt, host, id, open = std::move(open), client = m_adb](const std::stop_token& stop) {
+                QString found;
+                for (const std::uint16_t port : open) {
+                    if (stop.stop_requested()) {
+                        return;
+                    }
+                    const std::string target = std::format("{}:{}", host, port);
+                    const adb::AdbResult<std::string> serial = client.connect(target, stop);
+                    if (!serial) {
+                        continue;
+                    }
+                    if (!client.waitForDevice(*serial, stop)) {
+                        continue;
+                    }
+                    const adb::AdbResult<adb::DeviceInfo> info = adb::readDeviceInfo(client, *serial);
+                    if (info && QString::fromStdString(info->id) == id) {
+                        found = QString::fromStdString(target);
+                        break;
+                    }
+                }
+                QMetaObject::invokeMethod(
+                    this, [this, attempt, found] { sweepProbed(attempt, found); }, Qt::QueuedConnection);
+            });
+    }
+    if (std::chrono::steady_clock::now() >= m_sweepDeadline) {
+        endSweep();
+        return;
+    }
+    if (m_sweepPort <= kSweepLastPort) {
+        const std::uint32_t end = std::min<std::uint32_t>(m_sweepPort + kSweepBatch, kSweepLastPort + 1);
+        const QHostAddress host(m_sweepHost);
+        for (; m_sweepPort < end; ++m_sweepPort) {
+            auto* socket = new QTcpSocket(this);
+            socket->connectToHost(host, static_cast<std::uint16_t>(m_sweepPort));
+            m_sweepSockets.emplace_back(socket, static_cast<std::uint16_t>(m_sweepPort));
+        }
+        return;
+    }
+    if (!m_sweepBusy) {
+        endSweep();
+    }
+}
+
+void WirelessController::sweepProbed(std::uint64_t attempt, const QString& found)
+{
+    if (attempt != m_sweepAttempt) {
+        return;
+    }
+    m_sweepBusy = false;
+    m_sweepPending = 0;
+    if (found.isEmpty()) {
+        return;
+    }
+    m_sweepTicks.stop();
+    dropSweepSockets();
+    const QString host = m_sweepHost;
+    const bool fromBatch = m_sweepBatch;
+    m_sweepAddress.clear();
+    m_sweepBatch = false;
+    m_pending.clear();
+    m_problem.clear();
+    m_action.clear();
+    m_detail.clear();
+    // One entry per phone: remembering the new port drops the row with the dead one.
+    m_settings.rememberConnection(found, m_sweepId);
+    m_connected = found;
+    if (fromBatch && m_batchFailed > 0) {
+        --m_batchFailed;
+        if (m_batchFailed == 0) {
+            m_batchState = QStringLiteral("connected");
+        }
+        emit connectAllChanged();
+    }
+    qInfo().noquote() << "the port of" << host << "moved to" << found;
+    emit stateChanged();
+    if (!m_sweepQueue.isEmpty()) {
+        const QString next = m_sweepQueue.takeFirst();
+        QTimer::singleShot(0, this, [this, next] { startSweep(next); });
+    }
+}
+
+void WirelessController::endSweep()
+{
+    const bool wasSweeping = !m_sweepAddress.isEmpty();
+    const QString host = m_sweepHost;
+    const QString id = m_sweepId;
+    m_sweepTicks.stop();
+    dropSweepSockets();
+    m_sweepAddress.clear();
+    m_sweepBusy = false;
+    m_sweepPending = 0;
+    m_sweepBatch = false;
+    if (!wasSweeping) {
+        return;
+    }
+    qInfo().noquote() << "no port on" << host << "answered for" << id;
+    m_pending.clear();
+    m_problem = m_sweepProblem;
+    m_action = m_sweepAction;
+    m_detail = m_sweepDetail;
+    emit stateChanged();
+    if (!m_sweepQueue.isEmpty()) {
+        const QString next = m_sweepQueue.takeFirst();
+        QTimer::singleShot(0, this, [this, next] { startSweep(next); });
+    }
+}
+
+void WirelessController::dropSweepSockets()
+{
+    for (const auto& probe : std::exchange(m_sweepSockets, {})) {
+        probe.first->abort();
+        probe.first->deleteLater();
+    }
 }
 
 void WirelessController::probe()
