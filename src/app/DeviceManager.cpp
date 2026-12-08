@@ -2796,9 +2796,7 @@ void DeviceManager::identified(const QString& serial, const std::optional<adb::D
         row.model = QString::fromStdString(info->model);
     }
     m_knownNames[serial] = {row.marketName, row.manufacturer, row.model};
-    bool fresh = false;
     if (!info->id.empty()) {
-        fresh = row.deviceId.isEmpty();
         row.deviceId = QString::fromStdString(info->id);
         adoptRemark(row);
         const std::string& key = info->id;
@@ -2836,11 +2834,6 @@ void DeviceManager::identified(const QString& serial, const std::optional<adb::D
         emit mirrorsChanged();
     }
     usbChanged();
-    if (fresh) {
-        // A wireless row waits for its identity before it mirrors, so the phone the cable
-        // already shows is not opened twice. Now that the identity is known, look again.
-        QMetaObject::invokeMethod(this, [this] { autoMirrorNow(); }, Qt::QueuedConnection);
-    }
 }
 
 void DeviceManager::identify(Row& row)
@@ -3730,28 +3723,9 @@ QStringList DeviceManager::remarkOrder() const
 
 bool DeviceManager::canAutoMirror(const Row& row) const
 {
-    if (!m_autoMirror || m_mirrorBlocked.contains(row.serial) || row.demo != nullptr || row.capture != nullptr
-        || row.aoaOnly || row.provided || row.transported || !row.listed || row.state != adb::DeviceState::Device
-        || !canConnect(row)) {
-        return false;
-    }
-    // A phone that answers on both USB and Wi-Fi would otherwise get a second mirror window
-    // the moment the cable is still plugged in. The cable wins; the wireless link takes over
-    // by itself once it is pulled.
-    if (isWireless(row.serial)) {
-        if (row.deviceId.isEmpty()) {
-            // The row has not said which phone it is yet. Mirroring it now is what produced
-            // the duplicate window, so wait for the next poll instead of guessing.
-            return false;
-        }
-        for (const Row& other : m_rows) {
-            if (&other != &row && other.deviceId == row.deviceId && other.listed
-                && other.state == adb::DeviceState::Device && !isWireless(other.serial)) {
-                return false;
-            }
-        }
-    }
-    return true;
+    return m_autoMirror && !m_mirrorBlocked.contains(row.serial) && row.demo == nullptr &&
+           row.capture == nullptr && !row.aoaOnly && !row.provided && !row.transported && row.listed &&
+           row.state == adb::DeviceState::Device && canConnect(row);
 }
 
 void DeviceManager::autoMirrorNow()
@@ -8521,13 +8495,8 @@ bool DeviceManager::carded(const Row& row) const
     if (row.capture != nullptr) {
         return captureListingOf(row).listed || active(row.session.phase) || row.mirror != nullptr;
     }
-    if (row.demo != nullptr) {
+    if (row.deviceId.isEmpty() || row.demo != nullptr) {
         return true;
-    }
-    if (row.deviceId.isEmpty()) {
-        // A wireless row that has not introduced itself yet may be the phone the cable
-        // already lists, so keep it out of the list until it says who it is.
-        return !isWireless(row.serial);
     }
     const auto chosen = m_chosenLink.find(row.deviceId);
     const auto score = [&](const Row& candidate) {
