@@ -309,10 +309,12 @@ Item {
             onClicked: {
                 // Phones that dropped off Wi-Fi are gone from adb's list, so the retry
                 // below cannot see them: ask each of them for a connection again.
-                // Hand over every remembered entry: the controller asks adb who is really
-                // attached, which is fresher than this window's online list right after a
-                // drop, and uses each serial to find a phone whose port has moved.
-                const wireless = WirelessController.connectAll(AppSettings.recentConnections)
+                // Hand over every remembered address: the controller asks adb who is really
+                // attached, which is fresher than this window's online list right after a drop.
+                const addresses = []
+                for (const entry of AppSettings.recentConnections)
+                    addresses.push(String(entry.address))
+                const wireless = WirelessController.connectAll(addresses)
                 const count = DeviceManager.retryGridConnections()
                 const total = count + wireless
                 overlay.toast(total > 0 ? qsTr("Reconnecting %1 phone(s)").arg(total)

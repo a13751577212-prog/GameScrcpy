@@ -7531,14 +7531,6 @@
         <translation>没能为 %1 开启网络调试。</translation>
     </message>
     <message>
-        <source>%1 now mirrors over Wi-Fi. You can unplug the cable.</source>
-        <translation>%1 已改用 WiFi 直连，可以拔线了。</translation>
-    </message>
-    <message>
-        <source>%1 is not connected right now, so it cannot switch to Wi-Fi.</source>
-        <translation>%1 现在不在线，没法切到 WiFi 直连。</translation>
-    </message>
-    <message>
         <source>%1 is not on Wi-Fi, so it cannot be reached over the network.</source>
         <translation>%1 没有连 WiFi，没法通过网络连上。</translation>
     </message>
@@ -21130,8 +21122,8 @@
         <translation>%1 已允许通过网络接受 adb 连接，直到手机重启。拔掉数据线，让手机和这台电脑待在同一个网络里，GameScrcpy 会自己连上它。</translation>
     </message>
     <message>
-        <source>%1 is on Android 16 or later, which no longer takes the plain adb port. Open Developer options on the phone, turn on Wireless debugging, then choose Connect over the network again.</source>
-        <translation>%1 是 Android 16 或更新版本，系统已经不再接受普通的 adb 端口。请在手机的开发者选项里打开“无线调试”，再选一次“通过网络连接”。</translation>
+        <source>%1 is on Android 16 or later, which no longer takes the plain adb port, and its wireless debugging port did not open. Open Developer options on the phone, turn on Wireless debugging, then choose Connect over the network again.</source>
+        <translation>%1 是 Android 16 或更新版本，系统已经不再接受普通的 adb 端口，无线调试的端口也没能打开。请在手机的开发者选项里打开“无线调试”，再选一次“通过网络连接”。</translation>
     </message>
     <message>
         <source>Connected to %1 at %2.</source>

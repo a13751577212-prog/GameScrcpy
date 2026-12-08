@@ -249,24 +249,13 @@ void WirelessController::cancel()
     emit stateChanged();
 }
 
-int WirelessController::connectAll(const QVariantList& entries)
+int WirelessController::connectAll(const QStringList& addresses)
 {
-    struct Target {
-        QString address;
-        QString id;
-    };
-    std::vector<Target> targets;
-    for (const QVariant& value : entries) {
-        const QVariantMap entry = value.toMap();
-        const QString address = entry.value(QStringLiteral("address")).toString().trimmed();
-        if (address.isEmpty()) {
-            continue;
-        }
-        const bool known = std::ranges::any_of(targets, [&address](const Target& target) {
-            return target.address == address;
-        });
-        if (!known) {
-            targets.push_back({address, entry.value(QStringLiteral("id")).toString()});
+    QStringList targets;
+    for (const QString& address : addresses) {
+        const QString trimmed = address.trimmed();
+        if (!trimmed.isEmpty() && !targets.contains(trimmed)) {
+            targets.append(trimmed);
         }
     }
     // Ask adb instead of trusting the caller's idea of who is online: right after a phone
@@ -279,9 +268,9 @@ int WirelessController::connectAll(const QVariantList& entries)
         }
     }
     targets.erase(std::remove_if(targets.begin(), targets.end(),
-                                 [&attached](const Target& target) { return attached.contains(target.address); }),
+                                 [&attached](const QString& address) { return attached.contains(address); }),
                   targets.end());
-    if (targets.empty()) {
+    if (targets.isEmpty()) {
         return 0;
     }
     const std::uint64_t attempt = ++m_batchAttempt;
@@ -290,83 +279,24 @@ int WirelessController::connectAll(const QVariantList& entries)
     m_batchFailed = 0;
     m_batchState = QStringLiteral("connecting");
     emit connectAllChanged();
-    m_connectingAll = std::jthread([this, attempt, targets = std::move(targets),
-                                    client = m_adb](const std::stop_token& stop) {
+    m_connectingAll = std::jthread([this, attempt, targets, client = m_adb](const std::stop_token& stop) {
         // Workers get their own copy of the token so a later cancellation also reaches them.
         const std::stop_token token = stop;
         std::vector<std::thread> workers;
-        std::vector<QString> dead;
-        std::mutex deadMutex;
         workers.reserve(targets.size());
-        for (const Target& target : targets) {
-            workers.emplace_back([this, attempt, target, &dead, &deadMutex, client, token] {
-                const adb::AdbResult<std::string> serial = client.connect(target.address.toStdString(), token);
+        for (const QString& target : targets) {
+            workers.emplace_back([this, attempt, target, client, token] {
+                const adb::AdbResult<std::string> serial = client.connect(target.toStdString(), token);
                 if (token.stop_requested()) {
                     return;
                 }
-                if (!serial) {
-                    const std::lock_guard lock(deadMutex);
-                    dead.push_back(target.address);
-                }
                 QMetaObject::invokeMethod(
-                    this, [this, attempt, address = target.address, ok = static_cast<bool>(serial)] {
-                        batchStep(attempt, ok, address);
-                    },
+                    this, [this, attempt, target, ok = static_cast<bool>(serial)] { batchStep(attempt, ok, target); },
                     Qt::QueuedConnection);
             });
         }
         for (std::thread& worker : workers) {
             worker.join();
-        }
-        if (token.stop_requested() || dead.empty()) {
-            return;
-        }
-        // Wireless debugging hands out a new port every time it is switched on, so the
-        // address the list remembers can be dead while the phone is right there on the
-        // network. adb names its discovery service after the phone's serial, which is the
-        // one thing the list keeps: ask mDNS where that phone is now.
-        std::vector<std::pair<QString, QString>> wanted;
-        for (const Target& target : targets) {
-            if (!target.id.isEmpty() && std::ranges::find(dead, target.address) != dead.end()) {
-                wanted.emplace_back(target.address, target.id);
-            }
-        }
-        if (wanted.empty()) {
-            return;
-        }
-        const adb::AdbResult<std::vector<adb::WirelessService>> services = client.wirelessServices();
-        if (!services) {
-            return;
-        }
-        for (const auto& [address, id] : wanted) {
-            if (token.stop_requested()) {
-                return;
-            }
-            const std::string needle = id.toLower().toStdString();
-            const auto service = std::ranges::find_if(*services, [&needle](const adb::WirelessService& candidate) {
-                if (candidate.kind != adb::WirelessService::Kind::Connect) {
-                    return false;
-                }
-                // The service is named adb-<serial>-<random>.
-                std::string name = candidate.name;
-                for (char& letter : name) {
-                    letter = static_cast<char>(std::tolower(static_cast<unsigned char>(letter)));
-                }
-                return name.find(needle) != std::string::npos;
-            });
-            if (service == services->end() || QString::fromStdString(service->address) == address) {
-                continue;
-            }
-            const adb::AdbResult<std::string> serial = client.connect(service->address, token);
-            if (!serial) {
-                continue;
-            }
-            QMetaObject::invokeMethod(
-                this,
-                [this, attempt, old = address, found = QString::fromStdString(service->address), id] {
-                    batchMoved(attempt, old, found, id);
-                },
-                Qt::QueuedConnection);
         }
     });
     return static_cast<int>(targets.size());
@@ -384,25 +314,6 @@ void WirelessController::batchStep(std::uint64_t attempt, bool connected, const 
     } else {
         ++m_batchFailed;
     }
-    if (m_batchDone >= m_batchTotal) {
-        m_batchState = m_batchFailed == 0 ? QStringLiteral("connected") : QStringLiteral("partial");
-    }
-    emit connectAllChanged();
-}
-
-void WirelessController::batchMoved(std::uint64_t attempt, const QString& from, const QString& to, const QString& id)
-{
-    if (attempt != m_batchAttempt) {
-        return;
-    }
-    // The phone answered at the port mDNS named: the row that held the old address is the
-    // same phone, so it moves rather than leaving a dead entry behind.
-    m_settings.rememberConnection(to, id);
-    if (m_batchFailed > 0) {
-        --m_batchFailed;
-    }
-    m_connected = to;
-    qInfo().noquote() << "found the phone of" << from << "again at" << to;
     if (m_batchDone >= m_batchTotal) {
         m_batchState = m_batchFailed == 0 ? QStringLiteral("connected") : QStringLiteral("partial");
     }
@@ -659,9 +570,20 @@ void WirelessController::connectOverNetwork(const QString& serial, const QString
                 // already, so connecting needs no pairing code.
                 qInfo().noquote() << QString::fromStdString(id) << "refused the plain-text adb port;"
                                   << "trying wireless debugging";
-                if (wirelessDebuggingOn(client, serial)) {
+                if (!wirelessDebuggingOn(client, serial)) {
+                    // The switch in Developer options does nothing but write this value; the
+                    // phone's adbd opens its TLS server a moment later. Flipping it here is
+                    // the one step that used to be done by hand.
+                    qInfo().noquote() << "turning on wireless debugging for" << QString::fromStdString(id);
+                    (void)client.shell(serial, "settings put global adb_wifi_enabled 1");
+                }
+                ports = tlsPortsOf(client, serial);
+                for (int tries = 0; ports.empty() && tries < 10; ++tries) {
+                    // adbd starts the TLS server a moment after the setting lands.
+                    std::this_thread::sleep_for(std::chrono::milliseconds(300)); // source-rule-allow R9: adbd opens the port after the setting
                     ports = tlsPortsOf(client, serial);
-                } else {
+                }
+                if (ports.empty()) {
                     needsWireless = true;
                 }
             }

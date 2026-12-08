@@ -90,7 +90,7 @@ public:
     [[nodiscard]] QString networkDetail() const { return m_networkDetail; }
 
     Q_INVOKABLE void connectTo(const QString& address);
-    Q_INVOKABLE int connectAll(const QVariantList& entries);
+    Q_INVOKABLE int connectAll(const QStringList& addresses);
     Q_INVOKABLE void cancel();
     Q_INVOKABLE void disconnectDevice(const QString& serial);
     Q_INVOKABLE void pair(const QString& address, const QString& code);
@@ -113,7 +113,6 @@ signals:
 private:
     void finished(std::uint64_t attempt, const adb::AdbResult<std::string>& serial);
     void batchStep(std::uint64_t attempt, bool connected, const QString& address);
-    void batchMoved(std::uint64_t attempt, const QString& from, const QString& to, const QString& id);
     void startPairing(const QString& address, const QString& code, bool byQrCode);
     void paired(std::uint64_t attempt, const QString& address, bool byQrCode, const adb::AdbResult<std::string>& result);
     void clearPairingOutcome();

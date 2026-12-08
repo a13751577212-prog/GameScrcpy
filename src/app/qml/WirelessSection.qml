@@ -27,9 +27,10 @@ Column {
                                            : ""
 
     function connectAllRecent() {
-        // The entries carry the serial of each phone, which is how a phone whose wireless
-        // debugging port has moved since the last run is found again.
-        WirelessController.connectAll(AppSettings.recentConnections)
+        const addresses = []
+        for (const entry of AppSettings.recentConnections)
+            addresses.push(String(entry.address))
+        WirelessController.connectAll(addresses)
     }
 
     function connectTyped() {
@@ -643,9 +644,10 @@ Column {
                                             + "Wi-Fi network on the phone and choose Connect over the network "
                                             + "again.").arg(networkBox.phoneName)
                             case "needsWireless":
-                                return qsTr("%1 is on Android 16 or later, which no longer takes the plain adb port. "
-                                            + "Open Developer options on the phone, turn on Wireless debugging, "
-                                            + "then choose Connect over the network again.")
+                                return qsTr("%1 is on Android 16 or later, which no longer takes the plain adb port, "
+                                            + "and its wireless debugging port did not open. Open Developer "
+                                            + "options on the phone, turn on Wireless debugging, then choose "
+                                            + "Connect over the network again.")
                                        .arg(networkBox.phoneName)
                             case "unavailable":
                                 return qsTr("Network debugging could not be turned on for %1.").arg(networkBox.phoneName)
