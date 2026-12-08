@@ -18,7 +18,10 @@
 
 #include <algorithm>
 #include <chrono>
+#include <cstdlib>
 #include <format>
+#include <functional>
+#include <sstream>
 #include <string_view>
 #include <thread>
 #include <utility>
@@ -66,6 +69,101 @@ std::string wifiAddressOf(const adb::AdbClient& client, std::string_view serial)
         }
     }
     return {};
+}
+
+std::string trimmed(std::string_view text)
+{
+    while (!text.empty() && (text.back() == '\n' || text.back() == '\r' || text.back() == ' ')) {
+        text.remove_suffix(1);
+    }
+    while (!text.empty() && (text.front() == '\n' || text.front() == '\r' || text.front() == ' ')) {
+        text.remove_prefix(1);
+    }
+    return std::string(text);
+}
+
+// Android 16 dropped plain-text adb over TCP: `tcpip` still answers "restarting in TCP
+// mode port: 5555" but adbd never takes the property, and 5555 stays shut. The only way
+// in is the TLS server the wireless debugging panel opens on a random port. Ask the phone
+// whether 5555 really took, so the older phones keep the fast path.
+bool tcpPortTook(const adb::AdbClient& client, std::string_view serial)
+{
+    for (int tries = 0; tries < 10; ++tries) {
+        if (tries > 0) {
+            std::this_thread::sleep_for(std::chrono::milliseconds(400)); // source-rule-allow R9: adbd restarts after tcpip
+        }
+        const adb::AdbResult<adb::ShellResult> prop = client.shell(serial, "getprop service.adb.tcp.port");
+        if (!prop) {
+            // adbd is restarting; the shell comes back once it is up.
+            continue;
+        }
+        if (trimmed(prop->out) == std::to_string(WirelessController::kNetworkPort)) {
+            return true;
+        }
+        // The property answered and says no: waiting longer cannot change that.
+        return false;
+    }
+    return false;
+}
+
+std::vector<std::uint16_t> tlsPortsOf(const adb::AdbClient& client, std::string_view serial)
+{
+    std::vector<std::uint16_t> ports;
+    const auto remember = [&ports](std::uint16_t port) {
+        if (port > 1024 && std::ranges::find(ports, port) == ports.end()) {
+            ports.push_back(port);
+        }
+    };
+    // adbd logs the port it opened; the newest line is the one still listening.
+    const adb::AdbResult<adb::ShellResult> log =
+        client.shell(serial, "logcat -d -s adbd 2>/dev/null | grep 'TlsServer running on port' | tail -1");
+    if (log) {
+        const std::string line = trimmed(log->out);
+        const std::size_t at = line.rfind("port ");
+        if (at != std::string::npos) {
+            const long port = std::strtol(line.c_str() + at + 5, nullptr, 10);
+            if (port > 1024 && port <= 65535) {
+                remember(static_cast<std::uint16_t>(port));
+            }
+        }
+    }
+    // Whatever else adbd listens on, highest first: the TLS server is the only high port
+    // it owns, and a wrong guess is refused in milliseconds.
+    const adb::AdbResult<adb::ShellResult> net = client.shell(serial, "netstat -ltn 2>/dev/null");
+    if (net) {
+        std::istringstream lines(net->out);
+        std::string row;
+        while (std::getline(lines, row)) {
+            if (row.find("LISTEN") == std::string::npos) {
+                continue;
+            }
+            // tcp6 0 0 [::]:40449 [::]:* LISTEN: the local address is the fourth column.
+            std::istringstream fields(row);
+            std::string proto;
+            std::string receive;
+            std::string send;
+            std::string local;
+            if (!(fields >> proto >> receive >> send >> local)) {
+                continue;
+            }
+            const std::size_t colon = local.rfind(':');
+            if (colon == std::string::npos) {
+                continue;
+            }
+            const long port = std::strtol(local.c_str() + colon + 1, nullptr, 10);
+            if (port > 1024 && port <= 65535) {
+                remember(static_cast<std::uint16_t>(port));
+            }
+        }
+    }
+    std::ranges::sort(ports, std::greater<>());
+    return ports;
+}
+
+bool wirelessDebuggingOn(const adb::AdbClient& client, std::string_view serial)
+{
+    const adb::AdbResult<adb::ShellResult> value = client.shell(serial, "settings get global adb_wifi_enabled");
+    return value && trimmed(value->out) == "1";
 }
 
 std::vector<LanAddress> ownAddresses()
@@ -454,21 +552,36 @@ void WirelessController::connectOverNetwork(const QString& serial, const QString
     m_networkTask = std::jthread([this, attempt, serial = serial.toStdString(), client = m_adb] {
         std::string id;
         std::string wifi;
+        std::vector<std::uint16_t> ports;
+        bool needsWireless = false;
         std::optional<adb::AdbError> problem;
         if (const adb::AdbResult<adb::DeviceInfo> info = adb::readDeviceInfo(client, serial); info) {
             id = info->id;
             // Read the address before `tcpip`, while the phone still answers on USB.
             wifi = wifiAddressOf(client, serial);
-            if (const adb::AdbResult<std::string> switched = client.tcpip(serial, kNetworkPort); !switched) {
-                problem = switched.error();
+            (void)client.tcpip(serial, kNetworkPort);
+            if (tcpPortTook(client, serial)) {
+                ports.push_back(kNetworkPort);
+            } else {
+                // Android 16 and later refuse plain-text adb. The wireless debugging panel
+                // opens a TLS port instead; the adb key from the USB link is trusted there
+                // already, so connecting needs no pairing code.
+                qInfo().noquote() << QString::fromStdString(id) << "refused the plain-text adb port;"
+                                  << "trying wireless debugging";
+                if (wirelessDebuggingOn(client, serial)) {
+                    ports = tlsPortsOf(client, serial);
+                } else {
+                    needsWireless = true;
+                }
             }
         } else {
             problem = info.error();
         }
         QMetaObject::invokeMethod(
             this,
-            [this, attempt, id = std::move(id), wifi = std::move(wifi), problem = std::move(problem)] {
-                networkEnabled(attempt, id, wifi, problem);
+            [this, attempt, id = std::move(id), wifi = std::move(wifi), ports = std::move(ports), needsWireless,
+             problem = std::move(problem)] {
+                networkEnabled(attempt, id, wifi, ports, needsWireless, problem);
             },
             Qt::QueuedConnection);
     });
@@ -488,6 +601,7 @@ void WirelessController::stopNetworkSearch()
 }
 
 void WirelessController::networkEnabled(std::uint64_t attempt, const std::string& id, const std::string& wifi,
+                                        const std::vector<std::uint16_t>& ports, bool needsWireless,
                                         const std::optional<adb::AdbError>& problem)
 {
     if (attempt != m_networkAttempt) {
@@ -499,7 +613,6 @@ void WirelessController::networkEnabled(std::uint64_t attempt, const std::string
         setNetwork(QStringLiteral("unavailable"), problem ? QString::fromStdString(problem->message) : QString());
         return;
     }
-    qInfo().noquote() << m_networkPhone << "listens for adb on port" << kNetworkPort << "until it restarts";
     m_networkId = id;
     m_networkDeadline = std::chrono::steady_clock::now() + kNetworkSearch;
     if (wifi.empty()) {
@@ -509,44 +622,65 @@ void WirelessController::networkEnabled(std::uint64_t attempt, const std::string
         setNetwork(QStringLiteral("noWifi"));
         return;
     }
-    qInfo().noquote() << m_networkPhone << "sits at" << QString::fromStdString(wifi);
+    if (needsWireless) {
+        // Android 16 removed plain-text adb over TCP, so there is nothing to fall back to:
+        // the phone has to be told, once, to open its wireless debugging port.
+        qInfo().noquote() << m_networkPhone << "needs wireless debugging before it can be reached over the network";
+        setNetwork(QStringLiteral("needsWireless"));
+        return;
+    }
+    if (ports.empty()) {
+        qInfo().noquote() << m_networkPhone << "has wireless debugging on but no port to reach it at";
+        setNetwork(QStringLiteral("needsWireless"));
+        return;
+    }
+    qInfo().noquote() << m_networkPhone << "sits at" << QString::fromStdString(wifi) << "on port"
+                      << ports.front();
     m_networkAddress.clear();
     setNetwork(QStringLiteral("searching"));
-    directNetwork(attempt, wifi);
+    directNetwork(attempt, wifi, ports);
 }
 
-void WirelessController::directNetwork(std::uint64_t attempt, const std::string& wifi)
+void WirelessController::directNetwork(std::uint64_t attempt, const std::string& wifi,
+                                       const std::vector<std::uint16_t>& ports)
 {
     m_identifyTask = std::jthread(
-        [this, attempt, wifi, id = m_networkId, client = m_adb](const std::stop_token& stop) {
-            const std::string target = std::format("{}:{}", wifi, kNetworkPort);
+        [this, attempt, wifi, ports, id = m_networkId, client = m_adb](const std::stop_token& stop) {
             // `tcpip` restarts adbd and, on Windows, the adb server with it: the first
             // attempts can land while it is still coming back, so give it a few seconds.
             QString found;
-            for (int tries = 0; tries < 10 && !stop.stop_requested(); ++tries) {
+            for (int tries = 0; tries < 10 && !stop.stop_requested() && found.isEmpty(); ++tries) {
                 if (tries > 0) {
                     std::this_thread::sleep_for(std::chrono::milliseconds(400)); // source-rule-allow R9: adb restarts
                 }
                 (void)client.devices();
-                const adb::AdbResult<std::string> serial = client.connect(target, stop);
-                if (stop.stop_requested()) {
-                    return;
+                for (const std::uint16_t port : ports) {
+                    if (stop.stop_requested()) {
+                        return;
+                    }
+                    const std::string target = std::format("{}:{}", wifi, port);
+                    const adb::AdbResult<std::string> serial = client.connect(target, stop);
+                    if (!serial || !client.waitForDevice(*serial, stop)) {
+                        continue;
+                    }
+                    const adb::AdbResult<adb::DeviceInfo> info = adb::readDeviceInfo(client, *serial);
+                    if (info && (id.empty() || info->id == id)) {
+                        found = QString::fromStdString(*serial);
+                        break;
+                    }
+                    // Somebody else answers on that port; drop it so the next round is clean.
+                    (void)client.disconnect(target);
                 }
-                if (!serial || !client.waitForDevice(*serial, stop)) {
-                    continue;
-                }
-                const adb::AdbResult<adb::DeviceInfo> info = adb::readDeviceInfo(client, *serial);
-                if (info && (id.empty() || info->id == id)) {
-                    found = QString::fromStdString(*serial);
-                }
-                break;
             }
             QMetaObject::invokeMethod(
-                this, [this, attempt, found] { networkDirectDone(attempt, found); }, Qt::QueuedConnection);
+                this, [this, attempt, found, plainTcp = ports.front() == kNetworkPort] {
+                    networkDirectDone(attempt, found, plainTcp);
+                },
+                Qt::QueuedConnection);
         });
 }
 
-void WirelessController::networkDirectDone(std::uint64_t attempt, const QString& found)
+void WirelessController::networkDirectDone(std::uint64_t attempt, const QString& found, bool plainTcp)
 {
     if (attempt != m_networkAttempt || m_networkState != u"searching") {
         return;
@@ -556,6 +690,13 @@ void WirelessController::networkDirectDone(std::uint64_t attempt, const QString&
         m_settings.rememberConnection(found);
         qInfo().noquote() << "found" << m_networkPhone << "on the network at" << found;
         setNetwork(QStringLiteral("connected"));
+        return;
+    }
+    if (!plainTcp) {
+        // The wireless debugging port moved: nothing on 5555 can be this phone, so a sweep
+        // would only burn five minutes.
+        qInfo().noquote() << "the wireless debugging port of" << m_networkPhone << "did not answer";
+        setNetwork(QStringLiteral("notFound"));
         return;
     }
     // The address we read may sit behind another interface of this computer; fall back to

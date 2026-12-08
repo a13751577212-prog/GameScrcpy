@@ -156,6 +156,11 @@ Item {
                 internal.networkWaiting = false
                 overlay.toast(qsTr("%1 is not on Wi-Fi, so it cannot be reached over the network.").arg(internal.networkName),
                               "triangle-alert")
+            } else if (state === "needsWireless") {
+                internal.networkWaiting = false
+                overlay.toast(qsTr("%1 is on Android 16 or later: turn on Wireless debugging in its Developer options, "
+                                   + "then try again.").arg(internal.networkName),
+                              "triangle-alert")
             }
         }
     }

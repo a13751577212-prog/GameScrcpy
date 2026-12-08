@@ -7535,6 +7535,10 @@
         <translation>%1 没有连 WiFi，没法通过网络连上。</translation>
     </message>
     <message>
+        <source>%1 is on Android 16 or later: turn on Wireless debugging in its Developer options, then try again.</source>
+        <translation>%1 是 Android 16 或更新版本，请在它的开发者选项里打开“无线调试”，然后再试一次。</translation>
+    </message>
+    <message>
         <source>Sync master: %1</source>
         <translation>同步主控：%1</translation>
     </message>
@@ -21114,8 +21118,12 @@
         <translation>二维码配对</translation>
     </message>
     <message>
-        <source>%1 takes adb connections on port 5555 until it restarts. Unplug the cable and put the phone on the same network as this computer; GameScrcpy finds it.</source>
-        <translation>%1 已在 5555 端口接受 adb 连接，直到手机重启。拔掉数据线，让手机和这台电脑连上同一个网络，GameScrcpy 会自己找到它。</translation>
+        <source>%1 takes adb connections over the network until it restarts. Unplug the cable and keep the phone on the same network as this computer; GameScrcpy connects to it.</source>
+        <translation>%1 已允许通过网络接受 adb 连接，直到手机重启。拔掉数据线，让手机和这台电脑待在同一个网络里，GameScrcpy 会自己连上它。</translation>
+    </message>
+    <message>
+        <source>%1 is on Android 16 or later, which no longer takes the plain adb port. Open Developer options on the phone, turn on Wireless debugging, then choose Connect over the network again.</source>
+        <translation>%1 是 Android 16 或更新版本，系统已经不再接受普通的 adb 端口。请在手机的开发者选项里打开“无线调试”，再选一次“通过网络连接”。</translation>
     </message>
     <message>
         <source>Connected to %1 at %2.</source>

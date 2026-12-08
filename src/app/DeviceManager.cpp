@@ -3723,9 +3723,23 @@ QStringList DeviceManager::remarkOrder() const
 
 bool DeviceManager::canAutoMirror(const Row& row) const
 {
-    return m_autoMirror && !m_mirrorBlocked.contains(row.serial) && row.demo == nullptr &&
-           row.capture == nullptr && !row.aoaOnly && !row.provided && !row.transported && row.listed &&
-           row.state == adb::DeviceState::Device && canConnect(row);
+    if (!m_autoMirror || m_mirrorBlocked.contains(row.serial) || row.demo != nullptr || row.capture != nullptr
+        || row.aoaOnly || row.provided || row.transported || !row.listed || row.state != adb::DeviceState::Device
+        || !canConnect(row)) {
+        return false;
+    }
+    // A phone that answers on both USB and Wi-Fi would otherwise get a second mirror window
+    // the moment the cable is still plugged in. The cable wins; the wireless link takes over
+    // by itself once it is pulled.
+    if (isWireless(row.serial) && !row.deviceId.isEmpty()) {
+        for (const Row& other : m_rows) {
+            if (&other != &row && other.deviceId == row.deviceId && other.listed
+                && other.state == adb::DeviceState::Device && !isWireless(other.serial)) {
+                return false;
+            }
+        }
+    }
+    return true;
 }
 
 void DeviceManager::autoMirrorNow()

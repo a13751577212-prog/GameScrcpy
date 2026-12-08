@@ -620,16 +620,16 @@ Column {
                         font.pixelSize: Theme.type.caption.size
                         color: networkBox.phase === "connected" ? Theme.colors.successText
                              : networkBox.phase === "unavailable" || networkBox.phase === "notFound"
-                               || networkBox.phase === "noWifi"
+                               || networkBox.phase === "noWifi" || networkBox.phase === "needsWireless"
                                ? Theme.colors.dangerText : Theme.colors.textSecondary
                         text: {
                             switch (networkBox.phase) {
                             case "enabling":
                                 return qsTr("Turning on network debugging on %1…").arg(networkBox.phoneName)
                             case "searching":
-                                return qsTr("%1 takes adb connections on port 5555 until it restarts. Unplug the cable "
-                                            + "and put the phone on the same network as this computer; GameScrcpy "
-                                            + "finds it.")
+                                return qsTr("%1 takes adb connections over the network until it restarts. Unplug the "
+                                            + "cable and keep the phone on the same network as this computer; "
+                                            + "GameScrcpy connects to it.")
                                        .arg(networkBox.phoneName)
                             case "connected":
                                 return qsTr("Connected to %1 at %2.")
@@ -638,6 +638,11 @@ Column {
                                 return qsTr("%1 is not on Wi-Fi, so it cannot be reached over the network. Join a "
                                             + "Wi-Fi network on the phone and choose Connect over the network "
                                             + "again.").arg(networkBox.phoneName)
+                            case "needsWireless":
+                                return qsTr("%1 is on Android 16 or later, which no longer takes the plain adb port. "
+                                            + "Open Developer options on the phone, turn on Wireless debugging, "
+                                            + "then choose Connect over the network again.")
+                                       .arg(networkBox.phoneName)
                             case "unavailable":
                                 return qsTr("Network debugging could not be turned on for %1.").arg(networkBox.phoneName)
                             case "notFound":
