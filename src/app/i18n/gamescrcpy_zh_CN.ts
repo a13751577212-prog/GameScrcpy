@@ -7531,6 +7531,10 @@
         <translation>没能为 %1 开启网络调试。</translation>
     </message>
     <message>
+        <source>%1 is not on Wi-Fi, so it cannot be reached over the network.</source>
+        <translation>%1 没有连 WiFi，没法通过网络连上。</translation>
+    </message>
+    <message>
         <source>Sync master: %1</source>
         <translation>同步主控：%1</translation>
     </message>
@@ -21120,6 +21124,10 @@
     <message>
         <source>%1 was not found on the network within 5 minutes. Check that it is on the same network as this computer, then connect it with USB and choose Connect over the network again.</source>
         <translation>5 分钟内没在网络上找到 %1。请确认它和这台电脑在同一个网络里，然后用 USB 连上，再选一次“通过网络连接”。</translation>
+    </message>
+    <message>
+        <source>%1 is not on Wi-Fi, so it cannot be reached over the network. Join a Wi-Fi network on the phone and choose Connect over the network again.</source>
+        <translation>%1 没有连 WiFi，没法通过网络连上。先在手机上连一个 WiFi，再选一次“通过网络连接”。</translation>
     </message>
     <message>
         <source>Looking for a phone that shows its pairing dialog…</source>

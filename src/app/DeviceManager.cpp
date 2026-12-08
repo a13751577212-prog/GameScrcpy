@@ -2773,7 +2773,7 @@ void DeviceManager::nameConnections()
 {
     for (const Row& row : m_rows) {
         if (row.listed && isWireless(row.serial)) {
-            m_settings.nameConnection(row.serial, row.name());
+            m_settings.nameConnection(row.serial, row.name(), row.deviceId);
         }
     }
 }

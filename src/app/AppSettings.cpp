@@ -513,6 +513,7 @@ QVariantList AppSettings::recentConnections() const
     for (const auto& [address, connection] : newestFirst) {
         list.append(QVariantMap{{QStringLiteral("address"), QString::fromStdString(address)},
                                 {QStringLiteral("name"), QString::fromStdString(connection.name)},
+                                {QStringLiteral("id"), QString::fromStdString(connection.id)},
                                 {QStringLiteral("lastUsed"), static_cast<qint64>(connection.lastUsed)}});
     }
     return list;
@@ -782,15 +783,25 @@ void AppSettings::rememberConnection(const QString& address)
     emit wirelessChanged();
 }
 
-void AppSettings::nameConnection(const QString& address, const QString& name)
+void AppSettings::nameConnection(const QString& address, const QString& name, const QString& id)
 {
     settings::Settings next = m_file.document();
     const auto found = next.wireless.recent.find(address.toStdString());
     std::string text = name.left(settings::RecentConnection::kMaxNameLength / 4).toStdString();
-    if (found == next.wireless.recent.end() || found->second.name == text) {
+    std::string identity = id.left(settings::RecentConnection::kMaxIdLength).toStdString();
+    if (found == next.wireless.recent.end()) {
+        // No entry for this address: it was forgotten or never recorded, and remembering
+        // it is the connector's job, not the naming pass's.
+        return;
+    }
+    if (found->second.name == text && (identity.empty() || found->second.id == identity)) {
         return;
     }
     found->second.name = std::move(text);
+    // An empty id means the phone has not been identified yet: keep the one we know.
+    if (!identity.empty()) {
+        found->second.id = std::move(identity);
+    }
     m_file.update(next);
     emit wirelessChanged();
 }

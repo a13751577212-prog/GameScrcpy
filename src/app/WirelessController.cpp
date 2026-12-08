@@ -33,6 +33,41 @@ constexpr std::chrono::milliseconds kNetworkRound{3000};
 constexpr std::chrono::minutes kNetworkSearch{5};
 constexpr std::size_t kMostLanHosts = 1024;
 
+// The phone's own Wi-Fi address, read while it is still on USB. Connecting straight to it
+// is what keeps two phones of the same model apart: a sweep of the subnet can only tell
+// them apart by reading every candidate, which needs the adb server to be up and steady.
+std::string wifiAddressOf(const adb::AdbClient& client, std::string_view serial)
+{
+    const adb::AdbResult<adb::ShellResult> result = client.shell(serial, "ip -4 -o addr show 2>/dev/null");
+    if (!result) {
+        return {};
+    }
+    std::string_view rest = result->out;
+    while (!rest.empty()) {
+        const std::size_t end = rest.find('\n');
+        std::string_view line = rest.substr(0, end);
+        rest = end == std::string_view::npos ? std::string_view() : rest.substr(end + 1);
+        if (line.find("wlan") == std::string_view::npos) {
+            continue;
+        }
+        const std::size_t inet = line.find("inet ");
+        if (inet == std::string_view::npos) {
+            continue;
+        }
+        const std::size_t at = inet + std::string_view("inet ").size();
+        const std::size_t slash = line.find('/', at);
+        if (slash == std::string_view::npos) {
+            continue;
+        }
+        const std::string_view text = line.substr(at, slash - at);
+        const QHostAddress address(QString::fromLatin1(text.data(), static_cast<int>(text.size())));
+        if (address.protocol() == QAbstractSocket::IPv4Protocol && !address.isLoopback()) {
+            return std::string(text);
+        }
+    }
+    return {};
+}
+
 std::vector<LanAddress> ownAddresses()
 {
     std::vector<LanAddress> own;
@@ -418,9 +453,12 @@ void WirelessController::connectOverNetwork(const QString& serial, const QString
     setNetwork(QStringLiteral("enabling"));
     m_networkTask = std::jthread([this, attempt, serial = serial.toStdString(), client = m_adb] {
         std::string id;
+        std::string wifi;
         std::optional<adb::AdbError> problem;
         if (const adb::AdbResult<adb::DeviceInfo> info = adb::readDeviceInfo(client, serial); info) {
             id = info->id;
+            // Read the address before `tcpip`, while the phone still answers on USB.
+            wifi = wifiAddressOf(client, serial);
             if (const adb::AdbResult<std::string> switched = client.tcpip(serial, kNetworkPort); !switched) {
                 problem = switched.error();
             }
@@ -428,7 +466,10 @@ void WirelessController::connectOverNetwork(const QString& serial, const QString
             problem = info.error();
         }
         QMetaObject::invokeMethod(
-            this, [this, attempt, id = std::move(id), problem = std::move(problem)] { networkEnabled(attempt, id, problem); },
+            this,
+            [this, attempt, id = std::move(id), wifi = std::move(wifi), problem = std::move(problem)] {
+                networkEnabled(attempt, id, wifi, problem);
+            },
             Qt::QueuedConnection);
     });
 }
@@ -446,7 +487,7 @@ void WirelessController::stopNetworkSearch()
     }
 }
 
-void WirelessController::networkEnabled(std::uint64_t attempt, const std::string& id,
+void WirelessController::networkEnabled(std::uint64_t attempt, const std::string& id, const std::string& wifi,
                                         const std::optional<adb::AdbError>& problem)
 {
     if (attempt != m_networkAttempt) {
@@ -461,7 +502,66 @@ void WirelessController::networkEnabled(std::uint64_t attempt, const std::string
     qInfo().noquote() << m_networkPhone << "listens for adb on port" << kNetworkPort << "until it restarts";
     m_networkId = id;
     m_networkDeadline = std::chrono::steady_clock::now() + kNetworkSearch;
+    if (wifi.empty()) {
+        // No address of its own means the phone is not on Wi-Fi at all; sweeping the subnet
+        // cannot reach it either, so say so instead of searching for five minutes.
+        qInfo().noquote() << m_networkPhone << "has no Wi-Fi address to connect to";
+        setNetwork(QStringLiteral("noWifi"));
+        return;
+    }
+    qInfo().noquote() << m_networkPhone << "sits at" << QString::fromStdString(wifi);
+    m_networkAddress.clear();
     setNetwork(QStringLiteral("searching"));
+    directNetwork(attempt, wifi);
+}
+
+void WirelessController::directNetwork(std::uint64_t attempt, const std::string& wifi)
+{
+    m_identifyTask = std::jthread(
+        [this, attempt, wifi, id = m_networkId, client = m_adb](const std::stop_token& stop) {
+            const std::string target = std::format("{}:{}", wifi, kNetworkPort);
+            // `tcpip` restarts adbd and, on Windows, the adb server with it: the first
+            // attempts can land while it is still coming back, so give it a few seconds.
+            QString found;
+            for (int tries = 0; tries < 10 && !stop.stop_requested(); ++tries) {
+                if (tries > 0) {
+                    std::this_thread::sleep_for(std::chrono::milliseconds(400)); // source-rule-allow R9: adb restarts
+                }
+                (void)client.devices();
+                const adb::AdbResult<std::string> serial = client.connect(target, stop);
+                if (stop.stop_requested()) {
+                    return;
+                }
+                if (!serial || !client.waitForDevice(*serial, stop)) {
+                    continue;
+                }
+                const adb::AdbResult<adb::DeviceInfo> info = adb::readDeviceInfo(client, *serial);
+                if (info && (id.empty() || info->id == id)) {
+                    found = QString::fromStdString(*serial);
+                }
+                break;
+            }
+            QMetaObject::invokeMethod(
+                this, [this, attempt, found] { networkDirectDone(attempt, found); }, Qt::QueuedConnection);
+        });
+}
+
+void WirelessController::networkDirectDone(std::uint64_t attempt, const QString& found)
+{
+    if (attempt != m_networkAttempt || m_networkState != u"searching") {
+        return;
+    }
+    if (!found.isEmpty()) {
+        m_networkAddress = found;
+        m_settings.rememberConnection(found);
+        qInfo().noquote() << "found" << m_networkPhone << "on the network at" << found;
+        setNetwork(QStringLiteral("connected"));
+        return;
+    }
+    // The address we read may sit behind another interface of this computer; fall back to
+    // the sweep, which reaches the phone through whichever interface can see it.
+    qInfo().noquote() << "could not reach" << m_networkPhone << "directly; sweeping the subnet";
+    m_networkDeadline = std::chrono::steady_clock::now() + kNetworkSearch;
     probe();
     m_networkRounds.start();
 }

@@ -118,7 +118,10 @@ private:
     void clearPairingOutcome();
     void poll();
     void discovered(const adb::AdbResult<std::vector<adb::WirelessService>>& services);
-    void networkEnabled(std::uint64_t attempt, const std::string& id, const std::optional<adb::AdbError>& problem);
+    void networkEnabled(std::uint64_t attempt, const std::string& id, const std::string& wifi,
+                        const std::optional<adb::AdbError>& problem);
+    void directNetwork(std::uint64_t attempt, const std::string& wifi);
+    void networkDirectDone(std::uint64_t attempt, const QString& found);
     void networkTick();
     void probe();
     void dropProbes();

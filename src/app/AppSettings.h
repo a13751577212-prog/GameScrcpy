@@ -85,7 +85,7 @@ public:
     [[nodiscard]] QVariantList recentConnections() const;
     Q_INVOKABLE void forgetConnection(const QString& address);
     void rememberConnection(const QString& address);
-    void nameConnection(const QString& address, const QString& name);
+    void nameConnection(const QString& address, const QString& name, const QString& id = {});
     [[nodiscard]] bool otherVideoExpanded() const;
     void setOtherVideoExpanded(bool expanded);
 

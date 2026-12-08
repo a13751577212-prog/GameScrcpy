@@ -424,6 +424,14 @@ Column {
                         required property var modelData
                         required property int index
                         readonly property bool online: DeviceManager.onlineSerials.indexOf(modelData.address) >= 0
+                        // Two phones of one model share their name: the tail of the serial
+                        // is the only thing that tells their entries apart.
+                        readonly property string label: {
+                            const name = modelData.name !== "" ? modelData.name : qsTr("Wireless device")
+                            const raw = modelData["id"]
+                            const id = raw === undefined || raw === null ? "" : String(raw)
+                            return id !== "" ? name + " · " + id.slice(-4) : name
+                        }
 
                         Layout.fillWidth: true
                         implicitHeight: row.implicitHeight + 2 * Theme.space.sm
@@ -446,7 +454,7 @@ Column {
                             Text {
                                 Layout.minimumWidth: 0
                                 textFormat: Text.PlainText
-                                text: entry.modelData.name !== "" ? entry.modelData.name : qsTr("Wireless device")
+                                text: entry.label
                                 color: Theme.colors.textPrimary
                                 font.pixelSize: Theme.type.label.size
                                 elide: Text.ElideRight
@@ -612,6 +620,7 @@ Column {
                         font.pixelSize: Theme.type.caption.size
                         color: networkBox.phase === "connected" ? Theme.colors.successText
                              : networkBox.phase === "unavailable" || networkBox.phase === "notFound"
+                               || networkBox.phase === "noWifi"
                                ? Theme.colors.dangerText : Theme.colors.textSecondary
                         text: {
                             switch (networkBox.phase) {
@@ -625,6 +634,10 @@ Column {
                             case "connected":
                                 return qsTr("Connected to %1 at %2.")
                                        .arg(networkBox.phoneName).arg(WirelessController.networkAddress)
+                            case "noWifi":
+                                return qsTr("%1 is not on Wi-Fi, so it cannot be reached over the network. Join a "
+                                            + "Wi-Fi network on the phone and choose Connect over the network "
+                                            + "again.").arg(networkBox.phoneName)
                             case "unavailable":
                                 return qsTr("Network debugging could not be turned on for %1.").arg(networkBox.phoneName)
                             case "notFound":

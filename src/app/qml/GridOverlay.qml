@@ -152,6 +152,10 @@ Item {
                 internal.networkWaiting = false
                 overlay.toast(qsTr("Network debugging could not be turned on for %1.").arg(internal.networkName),
                               "triangle-alert")
+            } else if (state === "noWifi") {
+                internal.networkWaiting = false
+                overlay.toast(qsTr("%1 is not on Wi-Fi, so it cannot be reached over the network.").arg(internal.networkName),
+                              "triangle-alert")
             }
         }
     }

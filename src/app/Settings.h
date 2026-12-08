@@ -645,15 +645,20 @@ struct WindowShares {
 
 struct RecentConnection {
     static constexpr std::size_t kMaxNameLength = 256;
+    static constexpr std::size_t kMaxIdLength = 64;
     static constexpr std::int64_t kMaxTime = std::int64_t{1} << 40;
 
     std::string name;
+    // `ro.serialno` of the phone this address belongs to. Two phones of the same model
+    // carry the same name, so the id is what tells their entries apart.
+    std::string id;
     std::int64_t lastUsed = 0;
 
     template <typename V, typename Self>
     static void visit(V& v, Self& m)
     {
         v.text("name", m.name, kMaxNameLength);
+        v.text("id", m.id, kMaxIdLength);
         v.integer("lastUsed", m.lastUsed, 0, kMaxTime);
     }
 
