@@ -785,7 +785,22 @@ void AppSettings::rememberConnection(const QString& address, const QString& id)
     if (!identity.empty()) {
         // One entry per phone: wireless debugging hands out a new port every time it is
         // switched on, and keeping the old address around would leave dead rows behind.
+        // The row being replaced is also where the phone's port range lives, so carry it
+        // over: the new row is a new address, but it is the same phone.
+        std::int32_t portFirst = 0;
+        std::int32_t portLast = 0;
+        for (const auto& other : next.wireless.recent) {
+            if (other.first != address.toStdString() && other.second.id == identity) {
+                portFirst = other.second.portFirst;
+                portLast = other.second.portLast;
+                break;
+            }
+        }
         next.wireless.recent[address.toStdString()].id = identity;
+        if (portFirst > 0) {
+            next.wireless.recent[address.toStdString()].portFirst = portFirst;
+            next.wireless.recent[address.toStdString()].portLast = portLast;
+        }
         for (auto it = next.wireless.recent.begin(); it != next.wireless.recent.end();) {
             if (it->first != address.toStdString() && it->second.id == identity) {
                 it = next.wireless.recent.erase(it);
