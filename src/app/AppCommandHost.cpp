@@ -138,11 +138,9 @@ void AppCommandHost::endWireless(const QString& serial)
     m_wireless.disconnectDevice(serial);
 }
 
-void AppCommandHost::connectOverNetwork(const QString& serial, const QString&)
+void AppCommandHost::connectOverNetwork(const QString& serial, const QString& name)
 {
-    // The phone's server carries the picture over Wi-Fi on its own; switching the transport
-    // is enough, and it works on Android 16 where plain-text adb over TCP is gone.
-    (void)m_devices.useWifiDirect(serial);
+    m_wireless.connectOverNetwork(serial, name);
 }
 
 void AppCommandHost::setRecording(const QString& serial, bool on)

@@ -1095,26 +1095,6 @@ QStringList DeviceManager::onlineDeviceIds() const
     return ids;
 }
 
-QString DeviceManager::serialOfDeviceId(const QString& id) const
-{
-    if (id.isEmpty()) {
-        return {};
-    }
-    // Prefer the cable: switching to WiFi direct needs a live link, and USB is the one
-    // that survives a phone whose wireless debugging is off.
-    for (const Row& row : m_rows) {
-        if (row.deviceId == id && row.listed && row.state == adb::DeviceState::Device && !isWireless(row.serial)) {
-            return row.serial;
-        }
-    }
-    for (const Row& row : m_rows) {
-        if (row.deviceId == id && row.listed && row.state == adb::DeviceState::Device) {
-            return row.serial;
-        }
-    }
-    return {};
-}
-
 void DeviceManager::showWindow(const QString& serial)
 {
     const int index = indexOf(serial);
@@ -2260,42 +2240,6 @@ void DeviceManager::setTransport(const QString& serial, int transport)
         m_settings.setDevice(id, device);
     }
     rowChanged(index);
-}
-
-bool DeviceManager::useWifiDirect(const QString& serial)
-{
-    const int index = indexOf(serial);
-    if (index < 0) {
-        return false;
-    }
-    Row& row = m_rows[static_cast<std::size_t>(index)];
-    if (row.demo != nullptr || row.capture != nullptr || row.aoaOnly || row.provided || row.transported ||
-        !row.listed || row.state != adb::DeviceState::Device) {
-        return false;
-    }
-    // WiFi direct is not an adb network: the phone's own server reports a UDP port and its
-    // Wi-Fi address, and the picture travels there. The cable only has to stay long enough
-    // to start that server, so nothing here touches `adb tcpip` or restarts the adb server.
-    const bool already = row.link == session::TransportKind::WifiDirect;
-    row.transport = session::TransportChoice::WifiDirect;
-    row.transportChosen = true;
-    if (!row.deviceId.isEmpty()) {
-        const std::string id = row.deviceId.toStdString();
-        settings::DeviceSettings device = m_settings.device(id);
-        if (device.transport != settings::Transport::WifiDirect) {
-            device.transport = settings::Transport::WifiDirect;
-            m_settings.setDevice(id, device);
-        }
-    }
-    rowChanged(index);
-    if (already || !active(row.session.phase)) {
-        return true;
-    }
-    // The running session already picked its transport, so restart it to move to WiFi.
-    // Queued rather than delayed: the stop has to unwind before the phone may come back.
-    disconnectDevice(serial);
-    QTimer::singleShot(0, this, [this] { (void)retryGridConnections(); });
-    return true;
 }
 
 void DeviceManager::setDiagnostics(const QString& serial, bool shown)

@@ -75,14 +75,9 @@ Item {
         const found = overlay.cellOf(serial)
         const name = found !== null && found.name !== "" ? found.name : serial
         internal.networkName = name
-        internal.networkWaiting = false
-        // The phone's server sends the picture over Wi-Fi on its own, so switching to WiFi
-        // direct is all it takes: no adb tcpip, no wireless debugging, and the cable can go.
-        if (DeviceManager.useWifiDirect(serial))
-            overlay.toast(qsTr("%1 now mirrors over Wi-Fi. You can unplug the cable.").arg(name), "wifi")
-        else
-            overlay.toast(qsTr("%1 is not connected right now, so it cannot switch to Wi-Fi.").arg(name),
-                          "triangle-alert")
+        internal.networkWaiting = true
+        WirelessController.connectOverNetwork(serial, name)
+        overlay.toast(qsTr("Turning on network debugging on %1…").arg(name), "link")
     }
 
     function editRemark(serial: string, at: Item) {
@@ -314,12 +309,10 @@ Item {
             onClicked: {
                 // Phones that dropped off Wi-Fi are gone from adb's list, so the retry
                 // below cannot see them: ask each of them for a connection again.
-                // Hand over every remembered address: the controller asks adb who is really
-                // attached, which is fresher than this window's online list right after a drop.
-                const addresses = []
-                for (const entry of AppSettings.recentConnections)
-                    addresses.push(String(entry.address))
-                const wireless = WirelessController.connectAll(addresses)
+                // Hand over every remembered entry: the controller asks adb who is really
+                // attached, which is fresher than this window's online list right after a
+                // drop, and uses each serial to find a phone whose port has moved.
+                const wireless = WirelessController.connectAll(AppSettings.recentConnections)
                 const count = DeviceManager.retryGridConnections()
                 const total = count + wireless
                 overlay.toast(total > 0 ? qsTr("Reconnecting %1 phone(s)").arg(total)

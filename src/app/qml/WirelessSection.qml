@@ -27,10 +27,9 @@ Column {
                                            : ""
 
     function connectAllRecent() {
-        const addresses = []
-        for (const entry of AppSettings.recentConnections)
-            addresses.push(String(entry.address))
-        WirelessController.connectAll(addresses)
+        // The entries carry the serial of each phone, which is how a phone whose wireless
+        // debugging port has moved since the last run is found again.
+        WirelessController.connectAll(AppSettings.recentConnections)
     }
 
     function connectTyped() {
@@ -489,17 +488,7 @@ Column {
                                 small: true
                                 enabled: WirelessController.pendingAddress === ""
                                 text: qsTr("Connect")
-                                onClicked: {
-                                    // The phone may be here under a new port, or plugged in by
-                                    // cable: hand it to WiFi direct instead of dialling a stale
-                                    // address that wireless debugging has since changed.
-                                    const serial = entry.deviceId !== ""
-                                                   ? DeviceManager.serialOfDeviceId(entry.deviceId) : ""
-                                    if (serial !== "")
-                                        DeviceManager.useWifiDirect(serial)
-                                    else
-                                        WirelessController.connectTo(entry.modelData.address)
-                                }
+                                onClicked: WirelessController.connectTo(entry.modelData.address)
                             }
 
                             Button {
