@@ -96,11 +96,12 @@ std::string trimmed(std::string_view text)
     return std::string(text);
 }
 
-// Some Android 16 builds lock service.adb.tcp.port (HyperOS 3 does; Android 16 on a
-// OnePlus still takes it): `tcpip` answers "restarting in TCP mode port: 5555" but adbd
-// never takes the property, and 5555 stays shut. On those the only way in is the TLS
-// server the wireless debugging panel opens on a random port. Ask the phone whether 5555
-// really took, so the phones that do take it keep the fast path.
+// `tcpip` can answer "restarting in TCP mode port: 5555" and still leave 5555 shut. adbd
+// restarts, writes the property, then cannot read service.adb.tcp.port back, so it comes
+// up with USB only. The usual cause is the SELinux label on the property bucket, not the
+// Android version: a phone that refuses this is not necessarily a newer one, and the same
+// build on another vendor takes it fine. Ask the phone whether 5555 really took, so the
+// phones that do take it keep the fast path.
 bool tcpPortTook(const adb::AdbClient& client, std::string_view serial)
 {
     for (int tries = 0; tries < 10; ++tries) {
@@ -594,30 +595,55 @@ void WirelessController::connectOverNetwork(const QString& serial, const QString
             // Same reason: the phone is reachable right now, and its port range is what a
             // later sweep needs when this link is gone.
             learnPortRange(client, serial, QString::fromStdString(id));
-            (void)client.tcpip(serial, kNetworkPort);
-            if (tcpPortTook(client, serial)) {
+            // `tcpip` restarts adbd, which drops the port the wireless debugging server was
+            // listening on. Take the ports that exist now, before anything moves: a phone
+            // that already listens on 5555 needs no `tcpip` at all, and everything below can
+            // then tell a port opened after the restart from one that is already dead.
+            const std::vector<std::uint16_t> before = tlsPortsOf(client, serial);
+            if (std::ranges::find(before, kNetworkPort) != before.end()) {
                 ports.push_back(kNetworkPort);
             } else {
-                // Some Android 16 builds (HyperOS 3, for one) lock service.adb.tcp.port:
-                // `tcpip` answers "restarting in TCP mode port: 5555" and adbd still never
-                // listens there. The wireless debugging panel opens a TLS port instead, and
-                // the adb key from the USB link is trusted there already, so connecting needs
-                // no pairing code. That switch belongs to the user: read it, never flip it.
-                qInfo().noquote() << QString::fromStdString(id) << "refused the plain-text adb port;"
-                                  << "trying wireless debugging";
-                if (!wirelessDebuggingOn(client, serial)) {
-                    qInfo().noquote() << "wireless debugging is off on" << QString::fromStdString(id)
-                                      << "and is left alone";
-                    needsWireless = true;
+                (void)client.tcpip(serial, kNetworkPort);
+                if (tcpPortTook(client, serial)) {
+                    ports.push_back(kNetworkPort);
                 } else {
-                    ports = tlsPortsOf(client, serial);
-                    for (int tries = 0; ports.empty() && tries < 10; ++tries) {
-                        // adbd opens the TLS server a moment after the switch is turned on.
-                        std::this_thread::sleep_for(std::chrono::milliseconds(300)); // source-rule-allow R9: adbd opens the port after the setting
-                        ports = tlsPortsOf(client, serial);
-                    }
-                    if (ports.empty()) {
+                    // `tcpip` was answered and 5555 still does not listen: adbd restarted but
+                    // could not read service.adb.tcp.port back, so it fell back to USB only.
+                    // The wireless debugging panel opens a TLS port instead, and the adb key
+                    // from the USB link is trusted there already, so connecting needs no
+                    // pairing code. That switch belongs to the user: read it, never flip it.
+                    qInfo().noquote() << QString::fromStdString(id) << "refused the plain-text adb port;"
+                                      << "trying wireless debugging";
+                    if (!wirelessDebuggingOn(client, serial)) {
+                        qInfo().noquote() << "wireless debugging is off on" << QString::fromStdString(id)
+                                          << "and is left alone";
                         needsWireless = true;
+                    } else {
+                        // Only a port that was absent before `tcpip` can be the TLS server
+                        // that restart opened. The ones in `before` are dead now, or belong
+                        // to some other service, and a dead port and a wrong one look the
+                        // same from here.
+                        std::vector<std::uint16_t> seen;
+                        for (int tries = 0; tries < 10 && ports.empty(); ++tries) {
+                            if (tries > 0) {
+                                // adbd opens the TLS server a moment after it restarts.
+                                std::this_thread::sleep_for(std::chrono::milliseconds(300)); // source-rule-allow R9: adbd opens the port after the setting
+                            }
+                            seen = tlsPortsOf(client, serial);
+                            for (const std::uint16_t port : seen) {
+                                if (std::ranges::find(before, port) == before.end()) {
+                                    ports.push_back(port);
+                                }
+                            }
+                        }
+                        if (ports.empty()) {
+                            // Nothing new appeared: adbd may not have restarted at all, so
+                            // whatever it listens on now is still worth a try.
+                            ports = seen;
+                        }
+                        if (ports.empty()) {
+                            needsWireless = true;
+                        }
                     }
                 }
             }
@@ -670,8 +696,9 @@ void WirelessController::networkEnabled(std::uint64_t attempt, const std::string
         return;
     }
     if (needsWireless) {
-        // Android 16 removed plain-text adb over TCP, so there is nothing to fall back to:
-        // the phone has to be told, once, to open its wireless debugging port.
+        // The plain-text port did not open and wireless debugging is off, so there is
+        // nothing left to try: the phone has to be told, once, to open its wireless
+        // debugging port.
         qInfo().noquote() << m_networkPhone << "needs wireless debugging before it can be reached over the network";
         setNetwork(QStringLiteral("needsWireless"));
         return;
