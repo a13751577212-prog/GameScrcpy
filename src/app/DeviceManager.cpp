@@ -3292,7 +3292,16 @@ bool DeviceManager::gridEligible(const Row& row)
 
 bool DeviceManager::placeInGrid(Row& row)
 {
-    if (m_grid == nullptr || !gridEligible(row) || m_grid->contains(row.serial)) {
+    if (m_grid == nullptr || !gridEligible(row)) {
+        return false;
+    }
+    // A phone that dropped and reconnected keeps a leftover cell (marked separate, no
+    // video) in the grid. Drop that stale cell so it rejoins the grid instead of popping
+    // up as its own window right after a reconnect.
+    if (m_grid->contains(row.serial) && !m_grid->holds(row.serial)) {
+        m_grid->removeCell(row.serial);
+    }
+    if (m_grid->contains(row.serial)) {
         return false;
     }
     const QSize picture = row.mirror->pictureSize();
