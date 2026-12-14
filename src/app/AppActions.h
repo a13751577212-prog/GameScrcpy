@@ -73,6 +73,9 @@ struct InstallJob {
 [[nodiscard]] QString failureReason(const QString& code);
 [[nodiscard]] QVariantMap installUpdate(quint64 id, const QString& serial, const QString& name, const QString& state,
                                         double done, double total, const QString& message);
+[[nodiscard]] QString gridShellCommand(const QString& input);
+[[nodiscard]] QVariantMap runShell(const PhoneAccess& phone, quint64 id, const QString& serial, const QString& command,
+                                   const std::stop_token& stop);
 [[nodiscard]] ActionOutcome runPackageAction(const PhoneAccess& phone, const QString& serial, PackageAction action,
                                              const QString& package, const std::stop_token& stop);
 void runInstall(const PhoneAccess& phone, const InstallJob& job, const std::function<void(const QVariantMap&)>& report,
@@ -89,20 +92,24 @@ public:
 
     quint64 act(const QString& serial, PackageAction action, const QString& package);
     quint64 install(const QString& serial, const QString& apkPath);
+    quint64 shell(const QString& serial, const QString& command);
     quint64 refuse(const QString& serial, const QString& apkPath, const QString& message);
     [[nodiscard]] bool idle() const noexcept { return m_workers.empty() && m_waiting.empty(); }
 
 signals:
     void actionFinished(quint64 id, const QString& serial, const QString& package, bool ok, const QString& reason);
     void installUpdated(const QVariantMap& job);
+    void shellFinished(const QVariantMap& result);
 
 private:
     struct Job {
         quint64 id = 0;
         QString serial;
         bool install = false;
+        bool shell = false;
         PackageAction action = PackageAction::ForceStop;
         QString package;
+        QString command;
         std::filesystem::path apk;
     };
 

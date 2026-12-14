@@ -274,6 +274,55 @@ QVariantMap installUpdate(quint64 id, const QString& serial, const QString& name
             {QStringLiteral("message"), message}};
 }
 
+QString gridShellCommand(const QString& input)
+{
+    QString command = input.trimmed();
+    if (command.startsWith(u"adb ")) {
+        command = command.mid(4).trimmed();
+        if (!command.startsWith(u"shell ") && command != u"shell") {
+            return {};
+        }
+    }
+    if (command == u"shell") {
+        return {};
+    }
+    if (command.startsWith(u"shell ")) {
+        command = command.mid(6).trimmed();
+    }
+    return command;
+}
+
+QVariantMap runShell(const PhoneAccess& phone, quint64 id, const QString& serial, const QString& command,
+                     const std::stop_token& stop)
+{
+    QVariantMap result{{QStringLiteral("id"), static_cast<qint64>(id)},
+                       {QStringLiteral("serial"), serial},
+                       {QStringLiteral("command"), command},
+                       {QStringLiteral("exitCode"), -1},
+                       {QStringLiteral("out"), QString()},
+                       {QStringLiteral("err"), QString()}};
+    const auto failed = [&result](const QString& message) {
+        result.insert(QStringLiteral("state"), QStringLiteral("failed"));
+        result.insert(QStringLiteral("ok"), false);
+        result.insert(QStringLiteral("message"), message);
+        return result;
+    };
+    if (!phone.run) {
+        return failed(AppActions::tr("The phone did not answer"));
+    }
+    const adb::AdbResult<adb::ShellResult> answered = phone.run(serial.toStdString(), command.toStdString(), stop);
+    if (!answered) {
+        return failed(QString::fromStdString(answered.error().message));
+    }
+    result.insert(QStringLiteral("state"), answered->exitCode == 0 ? QStringLiteral("done") : QStringLiteral("failed"));
+    result.insert(QStringLiteral("ok"), answered->exitCode == 0);
+    result.insert(QStringLiteral("exitCode"), answered->exitCode);
+    result.insert(QStringLiteral("out"), QString::fromStdString(answered->out));
+    result.insert(QStringLiteral("err"), QString::fromStdString(answered->err));
+    result.insert(QStringLiteral("message"), QString());
+    return result;
+}
+
 ActionOutcome runPackageAction(const PhoneAccess& phone, const QString& serial, PackageAction action,
                                const QString& package, const std::stop_token& stop)
 {
@@ -387,6 +436,15 @@ quint64 AppActions::install(const QString& serial, const QString& apkPath)
     return enqueue({.serial = serial, .install = true, .apk = std::filesystem::path(apkPath.toStdWString())});
 }
 
+quint64 AppActions::shell(const QString& serial, const QString& command)
+{
+    const QString normalized = gridShellCommand(command);
+    if (serial.isEmpty() || normalized.isEmpty()) {
+        return 0;
+    }
+    return enqueue({.serial = serial, .shell = true, .command = normalized});
+}
+
 quint64 AppActions::refuse(const QString& serial, const QString& apkPath, const QString& message)
 {
     const quint64 id = ++m_lastJob;
@@ -422,6 +480,10 @@ void AppActions::start(Job job)
                                                   Qt::QueuedConnection);
                     },
                     stop);
+            } else if (job.shell) {
+                QVariantMap result = runShell(phone, job.id, job.serial, job.command, stop);
+                QMetaObject::invokeMethod(
+                    this, [this, result = std::move(result)] { emit shellFinished(result); }, Qt::QueuedConnection);
             } else {
                 ActionOutcome outcome = runPackageAction(phone, job.serial, job.action, job.package, stop);
                 QMetaObject::invokeMethod(

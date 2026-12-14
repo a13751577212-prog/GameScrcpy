@@ -3476,6 +3476,80 @@ void DeviceManager::setGridFollowAll(bool on)
     applyFollowSelection();
 }
 
+QVariantList DeviceManager::gridAdbTargets() const
+{
+    QVariantList targets;
+    if (m_grid == nullptr) {
+        return targets;
+    }
+    for (const QString& serial : m_grid->checkedSerials()) {
+        const int at = indexOf(serial);
+        if (at < 0) {
+            continue;
+        }
+        const Row& row = m_rows[static_cast<std::size_t>(at)];
+        const QString remark = remarkOf(row);
+        targets.append(QVariantMap{{QStringLiteral("serial"), serial},
+                                   {QStringLiteral("name"), remark.isEmpty() ? row.name() : remark}});
+    }
+    return targets;
+}
+
+QVariantMap DeviceManager::gridAdbShell(const QString& input)
+{
+    QVariantList targets = gridAdbTargets();
+    if (targets.isEmpty()) {
+        return {{QStringLiteral("problem"), QStringLiteral("selection")}};
+    }
+    const QString command = gridShellCommand(input);
+    if (command.isEmpty()) {
+        return {{QStringLiteral("problem"), QStringLiteral("command")}};
+    }
+    const quint64 run = ++m_lastGridAdbRun;
+    for (qsizetype index = 0; index < targets.size(); ++index) {
+        QVariantMap target = targets[index].toMap();
+        const QString serial = target.value(QStringLiteral("serial")).toString();
+        const quint64 id = appActions().shell(serial, command);
+        if (id == 0) {
+            return {{QStringLiteral("problem"), QStringLiteral("command")}};
+        }
+        m_gridShellRuns.emplace(id, run);
+        target.insert(QStringLiteral("id"), static_cast<qint64>(id));
+        targets[index] = target;
+        qInfo() << "grid adb run" << run << "queued on" << serial;
+    }
+    return {{QStringLiteral("run"), static_cast<qint64>(run)},
+            {QStringLiteral("kind"), QStringLiteral("shell")},
+            {QStringLiteral("command"), command},
+            {QStringLiteral("targets"), targets}};
+}
+
+QVariantMap DeviceManager::gridAdbInstall(const QString& apkPath)
+{
+    QVariantList targets = gridAdbTargets();
+    if (targets.isEmpty()) {
+        return {{QStringLiteral("problem"), QStringLiteral("selection")}};
+    }
+    const QString local = apkPath.startsWith(u"file:", Qt::CaseInsensitive) ? QUrl(apkPath).toLocalFile() : apkPath;
+    const QFileInfo file(local);
+    if (local.isEmpty() || file.suffix().compare(QStringLiteral("apk"), Qt::CaseInsensitive) != 0) {
+        return {{QStringLiteral("problem"), QStringLiteral("file")}};
+    }
+    const quint64 run = ++m_lastGridAdbRun;
+    for (qsizetype index = 0; index < targets.size(); ++index) {
+        QVariantMap target = targets[index].toMap();
+        const QString serial = target.value(QStringLiteral("serial")).toString();
+        const quint64 id = installOn(serial, local);
+        m_gridInstallRuns.emplace(id, run);
+        target.insert(QStringLiteral("id"), static_cast<qint64>(id));
+        targets[index] = target;
+    }
+    return {{QStringLiteral("run"), static_cast<qint64>(run)},
+            {QStringLiteral("kind"), QStringLiteral("install")},
+            {QStringLiteral("name"), file.fileName()},
+            {QStringLiteral("targets"), targets}};
+}
+
 int DeviceManager::retryGridConnections()
 {
     // A press of the retry button is the only thing that may bring a disconnected
@@ -8659,10 +8733,30 @@ AppActions& DeviceManager::appActions()
     if (m_appActions == nullptr) {
         m_appActions = new AppActions(phoneAccess(m_adb), this);
         connect(m_appActions, &AppActions::installUpdated, this, [this](const QVariantMap& job) {
+            const quint64 id = static_cast<quint64>(job.value(QStringLiteral("id")).toLongLong());
+            if (const auto found = m_gridInstallRuns.find(id); found != m_gridInstallRuns.end()) {
+                emit gridAdbUpdated(static_cast<qint64>(found->second), job);
+                const QString state = job.value(QStringLiteral("state")).toString();
+                if (state == u"done" || state == u"failed" || state == u"cancelled") {
+                    m_gridInstallRuns.erase(found);
+                }
+            }
             emit installUpdated(job);
             if (m_catalog != nullptr) {
                 m_catalog->installUpdated(job);
             }
+        });
+        connect(m_appActions, &AppActions::shellFinished, this, [this](const QVariantMap& result) {
+            const quint64 id = static_cast<quint64>(result.value(QStringLiteral("id")).toLongLong());
+            const auto found = m_gridShellRuns.find(id);
+            if (found == m_gridShellRuns.end()) {
+                return;
+            }
+            qInfo() << "grid adb run" << found->second << "finished on"
+                    << result.value(QStringLiteral("serial")).toString() << "with exit code"
+                    << result.value(QStringLiteral("exitCode")).toInt();
+            emit gridAdbUpdated(static_cast<qint64>(found->second), result);
+            m_gridShellRuns.erase(found);
         });
         connect(m_appActions, &AppActions::actionFinished, this,
                 [this](quint64 id, const QString& serial, const QString& package, bool ok, const QString& reason) {

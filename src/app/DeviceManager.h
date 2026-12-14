@@ -353,6 +353,8 @@ public:
     Q_INVOKABLE void setGridMaster(const QString& serial);
     Q_INVOKABLE void toggleGridFollow(const QString& serial);
     Q_INVOKABLE void setGridFollowAll(bool on);
+    Q_INVOKABLE QVariantMap gridAdbShell(const QString& command);
+    Q_INVOKABLE QVariantMap gridAdbInstall(const QString& apkPath);
     Q_INVOKABLE void gridNavigation(const QString& serial, const QString& command);
     Q_INVOKABLE void gridScreen(const QString& serial, bool off);
     Q_INVOKABLE int retryGridConnections();
@@ -422,6 +424,7 @@ signals:
     void extensionStopped(const QString& name);
     void linkRevisionChanged();
     void gridMasterChanged();
+    void gridAdbUpdated(qint64 run, const QVariantMap& result);
     void phoneSuggested(int ticket, const QString& captureSerial, const QString& deviceId, double score);
     void rebootFailed(const QString& serial);
 
@@ -665,6 +668,7 @@ private:
     [[nodiscard]] bool canAutoMirror(const Row& row) const;
     void autoMirrorNow();
     void applyFollowSelection();
+    [[nodiscard]] QVariantList gridAdbTargets() const;
     void setGridSeparate(const QString& serial, bool separate, bool activate);
     bool showFromGrid(const QString& serial, bool activate);
     [[nodiscard]] QString gridFront() const;
@@ -901,6 +905,9 @@ private:
     QSet<QString> m_reconnectPending;
     bool m_retryArmed = false;
     QString m_gridMaster;
+    quint64 m_lastGridAdbRun = 0;
+    std::map<quint64, quint64> m_gridShellRuns;
+    std::map<quint64, quint64> m_gridInstallRuns;
     bool m_autoMirror = true;
     bool m_gridAutoOpened = false;
     LogicConsole m_logicConsole;

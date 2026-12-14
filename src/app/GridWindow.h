@@ -58,6 +58,7 @@ public:
     void setSync(const QString& serial, const GridCells::Sync& sync);
     void setChecked(const QString& serial, bool checked);
     [[nodiscard]] QStringList serials() const { return m_cells.serials(); }
+    [[nodiscard]] QStringList checkedSerials() const { return m_cells.checkedSerials(m_master); }
     void reorderCells(const QStringList& order);
     [[nodiscard]] bool contains(const QString& serial) const { return m_cells.find(serial) != nullptr; }
     [[nodiscard]] bool holds(const QString& serial) const;

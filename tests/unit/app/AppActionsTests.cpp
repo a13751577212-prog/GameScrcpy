@@ -194,6 +194,50 @@ bool contains(const std::vector<std::string>& lines, const std::string& line)
 
 }
 
+TEST_CASE("grid adb input accepts only device shell commands and strips optional prefixes")
+{
+    using gs::app::gridShellCommand;
+    CHECK(gridShellCommand(QStringLiteral("getprop ro.product.model")) == QStringLiteral("getprop ro.product.model"));
+    CHECK(gridShellCommand(QStringLiteral("  shell getprop ro.product.model  ")) ==
+          QStringLiteral("getprop ro.product.model"));
+    CHECK(gridShellCommand(QStringLiteral("adb shell getprop ro.product.model")) ==
+          QStringLiteral("getprop ro.product.model"));
+    CHECK(gridShellCommand(QStringLiteral("adb    shell   getprop ro.product.model")) ==
+          QStringLiteral("getprop ro.product.model"));
+    CHECK(gridShellCommand(QStringLiteral("  ")).isEmpty());
+    CHECK(gridShellCommand(QStringLiteral("shell")).isEmpty());
+    CHECK(gridShellCommand(QStringLiteral("adb shell")).isEmpty());
+    CHECK(gridShellCommand(QStringLiteral("adb connect 192.0.2.1")).isEmpty());
+    CHECK(gridShellCommand(QStringLiteral("adb tcpip 5555")).isEmpty());
+}
+
+TEST_CASE("a shell result keeps each phone's exit code, standard output and error output")
+{
+    FakePhone phone;
+    phone.answer = [](const std::string& command) -> adb::AdbResult<adb::ShellResult> {
+        return command == "good" ? said("model\n") : said("partial\n", 7, "not permitted\n");
+    };
+    const QVariantMap ok = gs::app::runShell(phone.access(), 11, QStringLiteral("A"), QStringLiteral("good"), {});
+    CHECK(ok.value(QStringLiteral("state")).toString() == QStringLiteral("done"));
+    CHECK(ok.value(QStringLiteral("ok")).toBool());
+    CHECK(ok.value(QStringLiteral("exitCode")).toInt() == 0);
+    CHECK(ok.value(QStringLiteral("out")).toString() == QStringLiteral("model\n"));
+    CHECK(ok.value(QStringLiteral("err")).toString().isEmpty());
+
+    const QVariantMap failed = gs::app::runShell(phone.access(), 12, QStringLiteral("B"), QStringLiteral("bad"), {});
+    CHECK(failed.value(QStringLiteral("state")).toString() == QStringLiteral("failed"));
+    CHECK_FALSE(failed.value(QStringLiteral("ok")).toBool());
+    CHECK(failed.value(QStringLiteral("exitCode")).toInt() == 7);
+    CHECK(failed.value(QStringLiteral("out")).toString() == QStringLiteral("partial\n"));
+    CHECK(failed.value(QStringLiteral("err")).toString() == QStringLiteral("not permitted\n"));
+
+    phone.answer = [](const std::string&) { return unreachable(); };
+    const QVariantMap lost = gs::app::runShell(phone.access(), 13, QStringLiteral("C"), QStringLiteral("good"), {});
+    CHECK(lost.value(QStringLiteral("state")).toString() == QStringLiteral("failed"));
+    CHECK(lost.value(QStringLiteral("exitCode")).toInt() == -1);
+    CHECK(lost.value(QStringLiteral("message")).toString() == QStringLiteral("device offline"));
+}
+
 TEST_CASE("package names are checked before they reach a shell command")
 {
     CHECK(gs::app::validPackageName(QStringLiteral("com.example.game_2")));
@@ -506,6 +550,35 @@ TEST_CASE("jobs for one phone run one after another while other phones go ahead"
     CHECK(finished[2].id == second);
     CHECK(finished[2].package == QStringLiteral("com.two"));
     CHECK(finished[2].ok);
+}
+
+TEST_CASE("shell jobs run in the background on every requested phone and keep their results separate")
+{
+    Application application;
+    GatedPhone phone;
+    AppActions actions(phone.access());
+    std::vector<QVariantMap> results;
+    QObject::connect(&actions, &AppActions::shellFinished,
+                     [&results](const QVariantMap& result) { results.push_back(result); });
+
+    CHECK(actions.shell(QString(), QStringLiteral("good")) == 0);
+    CHECK(actions.shell(QStringLiteral("A"), QStringLiteral("adb connect 192.0.2.1")) == 0);
+    const quint64 first = actions.shell(QStringLiteral("A"), QStringLiteral("shell good"));
+    const quint64 second = actions.shell(QStringLiteral("B"), QStringLiteral("bad"));
+    REQUIRE(first != 0);
+    REQUIRE(second != 0);
+    REQUIRE(waitFor([&results, &actions] { return results.size() == 2 && actions.idle(); }));
+    const std::vector<std::string> commands = phone.seen();
+    REQUIRE(commands.size() == 2);
+    CHECK(contains(commands, "A: good"));
+    CHECK(contains(commands, "B: bad"));
+    for (const QVariantMap& result : results) {
+        const QString serial = result.value(QStringLiteral("serial")).toString();
+        CHECK(result.value(QStringLiteral("id")).toLongLong() ==
+              static_cast<qint64>(serial == QStringLiteral("A") ? first : second));
+        CHECK(result.value(QStringLiteral("state")).toString() == QStringLiteral("done"));
+        CHECK(result.value(QStringLiteral("exitCode")).toInt() == 0);
+    }
 }
 
 TEST_CASE("an install the phone cannot take fails without reaching the phone")

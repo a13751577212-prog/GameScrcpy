@@ -7710,6 +7710,137 @@
         <source>No phone answered</source>
         <translation>没有设备响应</translation>
     </message>
+    <message>
+        <source>ADB tools for checked phones</source>
+        <translation>针对已勾选设备的 ADB 工具</translation>
+    </message>
+    <message>
+        <source>Select at least one phone in the grid first</source>
+        <translation>请先在宫格中勾选至少一台设备</translation>
+    </message>
+    <message>
+        <source>Enter an adb shell command</source>
+        <translation>请输入一条 adb shell 命令</translation>
+    </message>
+    <message>
+        <source>Choose a local APK file</source>
+        <translation>请选择一个本地 APK 文件</translation>
+    </message>
+    <message numerus="yes">
+        <source>Running ADB command on %n phone(s)</source>
+        <translation>
+            <numerusform>正在 %n 台设备上执行 ADB 命令</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Installing APK on %n phone(s)</source>
+        <translation>
+            <numerusform>正在 %n 台设备上安装 APK</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Install APK…</source>
+        <translation>安装 APK…</translation>
+    </message>
+    <message>
+        <source>Run ADB command…</source>
+        <translation>执行 ADB 命令…</translation>
+    </message>
+    <message>
+        <source>Choose an APK to install on the checked phones</source>
+        <translation>选择要在已勾选设备上安装的 APK</translation>
+    </message>
+    <message>
+        <source>Android apps (*.apk)</source>
+        <translation>安卓应用 (*.apk)</translation>
+    </message>
+</context>
+<context>
+    <name>GridAdbDialog</name>
+    <message>
+        <source>Run ADB shell command</source>
+        <translation>执行 ADB shell 命令</translation>
+    </message>
+    <message>
+        <source>Cancel</source>
+        <translation>取消</translation>
+    </message>
+    <message>
+        <source>Close</source>
+        <translation>关闭</translation>
+    </message>
+    <message>
+        <source>Run</source>
+        <translation>执行</translation>
+    </message>
+    <message>
+        <source>Run one device-side command on every phone checked in the grid. The shell prefix is optional.</source>
+        <translation>在宫格中勾选的每台设备上执行一条设备端命令，shell 前缀可以省略。</translation>
+    </message>
+    <message>
+        <source>Waiting</source>
+        <translation>等待中</translation>
+    </message>
+    <message>
+        <source>Copying %1%</source>
+        <translation>正在复制 %1%</translation>
+    </message>
+    <message>
+        <source>Installing…</source>
+        <translation>正在安装…</translation>
+    </message>
+    <message>
+        <source>Installed</source>
+        <translation>已安装</translation>
+    </message>
+    <message>
+        <source>Exit code %1</source>
+        <translation>退出码 %1</translation>
+    </message>
+    <message>
+        <source>Failed</source>
+        <translation>失败</translation>
+    </message>
+    <message>
+        <source>Connection failed</source>
+        <translation>连接失败</translation>
+    </message>
+    <message>
+        <source>Cancelled</source>
+        <translation>已取消</translation>
+    </message>
+    <message>
+        <source>Running…</source>
+        <translation>执行中…</translation>
+    </message>
+    <message>
+        <source>Standard output</source>
+        <translation>标准输出</translation>
+    </message>
+    <message>
+        <source>Error output</source>
+        <translation>错误输出</translation>
+    </message>
+    <message>
+        <source>No output</source>
+        <translation>无输出</translation>
+    </message>
+    <message>
+        <source>Install %1</source>
+        <translation>安装 %1</translation>
+    </message>
+    <message>
+        <source>ADB shell: %1</source>
+        <translation>ADB shell：%1</translation>
+    </message>
+    <message>
+        <source>APK installation finished: %1 succeeded, %2 failed</source>
+        <translation>APK 安装完成：成功 %1 台，失败 %2 台</translation>
+    </message>
+    <message>
+        <source>ADB command finished: %1 succeeded, %2 failed</source>
+        <translation>ADB 命令执行完成：成功 %1 台，失败 %2 台</translation>
+    </message>
 </context>
 <context>
     <name>GuideHero</name>

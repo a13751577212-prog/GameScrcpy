@@ -64,6 +64,7 @@ public:
     [[nodiscard]] const std::vector<Cell>& cells() const noexcept { return m_cells; }
     [[nodiscard]] const Cell* find(const QString& serial) const;
     [[nodiscard]] QStringList serials() const;
+    [[nodiscard]] QStringList checkedSerials(const QString& master) const;
     bool reorder(const QStringList& order);
     bool setAspect(const QString& serial, double aspect);
     bool setLabel(const QString& serial, const QString& name, const QString& tone, const QString& status);

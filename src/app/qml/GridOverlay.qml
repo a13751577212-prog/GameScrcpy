@@ -1,6 +1,7 @@
 pragma ComponentBehavior: Bound
 
 import QtQuick
+import QtQuick.Dialogs
 import QtQuick.Templates as T
 import GameScrcpy.Theme
 import GameScrcpy.Controls
@@ -19,7 +20,8 @@ Item {
     readonly property int gap: Theme.space.sm
     readonly property int margin: Theme.space.sm
     readonly property int inset: 0
-    readonly property bool popupOpen: cellMenu.visible || syncDialog.visible || remarkEdit.visible
+    readonly property bool popupOpen: cellMenu.visible || syncDialog.visible || remarkEdit.visible || adbMenu.visible
+                                      || adbDialog.visible || apkDialog.visible
     readonly property rect noticeArea: notice.visible ? Qt.rect(notice.x, notice.y, notice.width, notice.height)
                                                       : Qt.rect(0, 0, 0, 0)
     readonly property var syncHues: ["azure", "teal", "rose", "lime", "amber", "orange"].filter(
@@ -60,6 +62,63 @@ Item {
         cellMenu.x = corner.x - cellMenu.width
         cellMenu.y = corner.y + Theme.space.xs
         cellMenu.open()
+    }
+
+    function checkedCells(): var {
+        return overlay.cells.filter(entry => entry.checked === true && entry.master !== true && entry.separate !== true)
+    }
+
+    function requireSelection(): bool {
+        if (overlay.checkedCells().length > 0)
+            return true
+        overlay.toast(qsTr("Select at least one phone in the grid first"), "triangle-alert")
+        return false
+    }
+
+    function openAdbMenu() {
+        const corner = adbButton.mapToItem(overlay, 0, adbButton.height)
+        adbMenu.x = corner.x
+        adbMenu.y = corner.y + Theme.space.xs
+        adbMenu.open()
+    }
+
+    function openAdbCommand() {
+        if (overlay.requireSelection())
+            adbDialog.openCommand()
+    }
+
+    function chooseApk() {
+        if (overlay.requireSelection())
+            apkDialog.open()
+    }
+
+    function reportAdbProblem(problem: string) {
+        if (problem === "selection")
+            overlay.toast(qsTr("Select at least one phone in the grid first"), "triangle-alert")
+        else if (problem === "command")
+            overlay.toast(qsTr("Enter an adb shell command"), "triangle-alert")
+        else
+            overlay.toast(qsTr("Choose a local APK file"), "triangle-alert")
+    }
+
+    function startAdbShell(command: string) {
+        const operation = DeviceManager.gridAdbShell(command)
+        if (operation.problem !== undefined) {
+            overlay.reportAdbProblem(operation.problem)
+            return
+        }
+        adbDialog.start(operation)
+        overlay.toast(qsTr("Running ADB command on %n phone(s)", "", operation.targets.length), "terminal")
+    }
+
+    function startApkInstall(file) {
+        const operation = DeviceManager.gridAdbInstall(String(file))
+        if (operation.problem !== undefined) {
+            overlay.reportAdbProblem(operation.problem)
+            return
+        }
+        adbDialog.start(operation)
+        overlay.toast(qsTr("Installing APK on %n phone(s)", "", operation.targets.length), "package")
     }
 
     function openSync(serial: string) {
@@ -122,6 +181,10 @@ Item {
         function onRebootFailed(serial) {
             overlay.toast(qsTr("Could not reboot %1").arg(serial), "triangle-alert")
         }
+
+        function onGridAdbUpdated(run, result) {
+            adbDialog.update(run, result)
+        }
     }
 
     Connections {
@@ -180,7 +243,7 @@ Item {
             chrome.window = overlay.Window.window
             chromeAttached = chrome.attach()
             if (chromeAttached) {
-                for (const control of [retryButton, actions])
+                for (const control of [retryButton, actions, adbButton])
                     chrome.setHitTestVisible(control, true)
             }
         }
@@ -278,12 +341,27 @@ Item {
             color: Theme.colors.strokeSubtle
         }
 
+        Button {
+            id: adbButton
+
+            objectName: "gridAdb"
+            anchors.left: parent.left
+            anchors.leftMargin: Theme.space.md
+            anchors.verticalCenter: parent.verticalCenter
+            small: true
+            tone: "ghost"
+            iconName: "terminal"
+            text: ""
+            toolTip: qsTr("ADB tools for checked phones")
+            onClicked: overlay.openAdbMenu()
+        }
+
         Text {
             id: gridTitle
 
             objectName: "gridTitle"
-            anchors.left: parent.left
-            anchors.leftMargin: Theme.space.md
+            anchors.left: adbButton.right
+            anchors.leftMargin: Theme.space.sm
             anchors.verticalCenter: parent.verticalCenter
             width: Math.max(0, Math.min(implicitWidth, actions.x - x - Theme.space.md))
             textFormat: Text.PlainText
@@ -871,6 +949,44 @@ Item {
             text: networkCommand.title
             onTriggered: overlay.connectOverNetwork(cellMenu.serial)
         }
+    }
+
+    Menu {
+        id: adbMenu
+
+        objectName: "gridAdbMenu"
+        modal: true
+        dim: false
+
+        MenuItem {
+            objectName: "gridAdbInstall"
+            iconName: "package"
+            text: qsTr("Install APK…")
+            onTriggered: overlay.chooseApk()
+        }
+
+        MenuItem {
+            objectName: "gridAdbCommand"
+            iconName: "terminal"
+            text: qsTr("Run ADB command…")
+            onTriggered: overlay.openAdbCommand()
+        }
+    }
+
+    GridAdbDialog {
+        id: adbDialog
+
+        onRunRequested: command => overlay.startAdbShell(command)
+        onBatchCompleted: (text, icon) => overlay.toast(text, icon)
+    }
+
+    FileDialog {
+        id: apkDialog
+
+        title: qsTr("Choose an APK to install on the checked phones")
+        fileMode: FileDialog.OpenFile
+        nameFilters: [qsTr("Android apps (*.apk)")]
+        onAccepted: overlay.startApkInstall(apkDialog.selectedFile)
     }
 
     SyncDialog {

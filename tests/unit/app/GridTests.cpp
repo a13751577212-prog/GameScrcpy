@@ -289,6 +289,22 @@ TEST_CASE("cells come and go with the phones, and the input target goes away wit
     CHECK(cells.target().isEmpty());
 }
 
+TEST_CASE("grid adb targets are the checked cells except the master and phones in their own windows")
+{
+    GridCells cells;
+    for (const QString& serial : {u"A"_s, u"B"_s, u"C"_s, u"D"_s}) {
+        REQUIRE(cells.add(serial, u"Phone "_s + serial, kPortrait, false));
+    }
+    REQUIRE(cells.setChecked(u"B"_s, false));
+    REQUIRE(cells.setSeparate(u"C"_s, true));
+
+    CHECK(cells.checkedSerials(QString()) == QStringList{u"A"_s, u"D"_s});
+    CHECK(cells.checkedSerials(u"D"_s) == QStringList{u"A"_s});
+    REQUIRE(cells.setChecked(u"A"_s, false));
+    CHECK(cells.checkedSerials(QString()).isEmpty());
+    CHECK(cells.checkedSerials(u"missing"_s).isEmpty());
+}
+
 TEST_CASE("every picture forwards input while the frame toggles following (multi-device mod)")
 {
     const gs::input::LoadResult loaded = gs::input::loadProfile(kJump);

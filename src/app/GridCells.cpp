@@ -58,6 +58,17 @@ QStringList GridCells::serials() const
     return list;
 }
 
+QStringList GridCells::checkedSerials(const QString& master) const
+{
+    QStringList list;
+    for (const Cell& cell : m_cells) {
+        if (cell.checked && !cell.separate && cell.serial != master) {
+            list.append(cell.serial);
+        }
+    }
+    return list;
+}
+
 bool GridCells::reorder(const QStringList& order)
 {
     std::vector<Cell> next;

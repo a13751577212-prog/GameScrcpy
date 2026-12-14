@@ -48,6 +48,7 @@ qt_add_qml_module(GameScrcpy
         qml/FilePrompts.qml
         qml/FolderSetting.qml
         qml/Gallery.qml
+        qml/GridAdbDialog.qml
         qml/GridOverlay.qml
         qml/GridHintLayer.qml
         qml/GuideHero.qml
