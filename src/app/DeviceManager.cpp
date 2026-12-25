@@ -3896,6 +3896,11 @@ void DeviceManager::setGridSeparate(const QString& serial, bool separate, bool a
         }
         m_grid->setFrames(serial, nullptr);
         mirror->lendVideo(false);
+        // A phone that leaves the grid for its own window must actually close on
+        // the user's close request, so it can return to the grid through
+        // mirrorClosed. Otherwise the window is only hidden (keptOnClose) and the
+        // phone stays stranded outside the grid.
+        mirror->setKeptOnClose(false);
         m_input->setPictureArea(serial, mirror->pictureShare());
         mirror->setWindowStates(mirror->windowStates() & ~Qt::WindowMinimized);
         mirror->show();
@@ -3917,6 +3922,9 @@ void DeviceManager::setGridSeparate(const QString& serial, bool separate, bool a
         }
         mirror->hide();
         mirror->lendVideo(true);
+        // Back in the grid, closing the window should just hide it again instead of
+        // tearing down the session, matching the state set in placeInGrid.
+        mirror->setKeptOnClose(true);
         m_grid->setFrames(serial, framesOf(row));
         m_input->setPictureArea(serial, m_grid->pictureShare(serial));
         if (activate) {
