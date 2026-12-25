@@ -1539,6 +1539,14 @@
         <translation>复制包名</translation>
     </message>
     <message>
+        <source>Extract APK…</source>
+        <translation>提取 APK…</translation>
+    </message>
+    <message>
+        <source>Extract the APK of %1 to</source>
+        <translation>将 %1 的 APK 提取到</translation>
+    </message>
+    <message>
         <source>Install APK on %1</source>
         <translation>在 %1 上安装 APK</translation>
     </message>
@@ -21721,6 +21729,22 @@
         <translation>无法安装 %1：%2</translation>
     </message>
     <message>
+        <source>Could not start extracting %1</source>
+        <translation>无法开始提取 %1</translation>
+    </message>
+    <message>
+        <source>Extracting %1…</source>
+        <translation>正在提取 %1…</translation>
+    </message>
+    <message>
+        <source>Extracted %1 to %2</source>
+        <translation>已将 %1 提取到 %2</translation>
+    </message>
+    <message>
+        <source>Could not extract %1: %2</source>
+        <translation>无法提取 %1：%2</translation>
+    </message>
+    <message>
         <source>Force stopped %1</source>
         <translation>已强行停止 %1</translation>
     </message>
@@ -22890,6 +22914,14 @@
     <message>
         <source>This connection cannot install apps</source>
         <translation>这种连接方式不能安装应用</translation>
+    </message>
+    <message>
+        <source>Could not find the APK path for %1</source>
+        <translation>找不到 %1 的 APK 路径</translation>
+    </message>
+    <message>
+        <source>Could not start the transfer</source>
+        <translation>无法开始传输</translation>
     </message>
     <message>
         <source>%1 could not open on an independent display</source>

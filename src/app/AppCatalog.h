@@ -147,6 +147,9 @@ public:
     struct Actions {
         std::function<quint64(const QString& serial, PackageAction action, const QString& package)> act;
         std::function<quint64(const QString& serial, const QString& apkPath)> install;
+        std::function<quint64(const QString& serial, const QString& package, const QString& label,
+                              const QString& folder)>
+            extract;
     };
 
     AppCatalog(std::filesystem::path iconDirectory, Source source, QObject* parent = nullptr);
@@ -193,6 +196,7 @@ public:
     Q_INVOKABLE QVariantMap plan(const QString& action, bool batch) const;
     Q_INVOKABLE int run(const QString& action, const QStringList& packages);
     Q_INVOKABLE int install(const QList<QUrl>& files);
+    Q_INVOKABLE int extractApk(const QString& package, const QString& folder);
 
     void listed(const QString& serial, std::uint32_t requestId, const std::vector<protocol::AppEntry>& apps);
     void iconArrived(const QString& serial, std::uint32_t requestId, const QString& package, const QByteArray& png);
@@ -201,6 +205,7 @@ public:
     void availabilityChanged(const QString& serial);
     void actionFinished(quint64 id, const QString& serial, const QString& package, bool ok, const QString& reason);
     void installUpdated(const QVariantMap& job);
+    void extractUpdated(const QString& serial, const QVariantMap& result);
 
     [[nodiscard]] static std::optional<std::filesystem::path> iconFile(const std::filesystem::path& directory,
                                                                        const QString& package,
@@ -266,6 +271,7 @@ private:
     std::optional<Batch> m_batch;
     std::map<quint64, QString> m_installs;
     QVariantMap m_installing;
+    std::map<QString, quint64> m_extracting;
     std::map<QString, std::map<QString, AppItem>> m_turnedOff;
 };
 

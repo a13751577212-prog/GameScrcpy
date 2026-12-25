@@ -9,8 +9,6 @@ import GameScrcpy.App
 Dialog {
     id: dialog
 
-    property var rows: []
-
     readonly property real bodyLimit: (dialog.parent ? dialog.parent.height : 0) - 2 * Theme.space.x6l
                                       - dialog.implicitHeaderHeight - dialog.implicitFooterHeight
                                       - dialog.topPadding - dialog.bottomPadding
@@ -18,16 +16,16 @@ Dialog {
     signal saved(var list)
 
     function show() {
-        const next = []
+        model.clear()
         for (const preset of DeviceManager.gridAdbPresets())
-            next.push({name: preset.name ?? "", command: preset.command ?? ""})
-        dialog.rows = next
+            model.append({name: preset.name ?? "", command: preset.command ?? ""})
         dialog.open()
     }
 
     function commit() {
         const list = []
-        for (const row of dialog.rows) {
+        for (let i = 0; i < model.count; ++i) {
+            const row = model.get(i)
             const name = String(row.name).trim()
             const command = String(row.command).trim()
             if (name !== "" || command !== "")
@@ -38,15 +36,11 @@ Dialog {
     }
 
     function addRow() {
-        const next = dialog.rows.slice()
-        next.push({name: "", command: ""})
-        dialog.rows = next
+        model.append({name: "", command: ""})
     }
 
     function removeRow(index) {
-        const next = dialog.rows.slice()
-        next.splice(index, 1)
-        dialog.rows = next
+        model.remove(index)
     }
 
     objectName: "gridAdbPresetsDialog"
@@ -85,6 +79,10 @@ Dialog {
         }
     }
 
+    ListModel {
+        id: model
+    }
+
     Flickable {
         width: dialog.availableWidth
         height: implicitHeight
@@ -111,7 +109,7 @@ Dialog {
 
             Text {
                 width: parent.width
-                visible: dialog.rows.length === 0
+                visible: model.count === 0
                 textFormat: Text.PlainText
                 text: qsTr("No preset commands yet. Click Add to create one.")
                 wrapMode: Text.Wrap
@@ -120,13 +118,14 @@ Dialog {
             }
 
             Repeater {
-                model: dialog.rows
+                model: model
 
                 delegate: Rectangle {
                     id: rowCard
 
-                    required property var modelData
                     required property int index
+                    required property string name
+                    required property string command
 
                     objectName: "gridAdbPresetRow"
                     width: parent ? parent.width : 0
@@ -152,8 +151,8 @@ Dialog {
                                 objectName: "gridAdbPresetName"
                                 width: Math.max(0, (parent.width - parent.spacing - removeButton.width) * 0.4)
                                 placeholderText: qsTr("Name (optional)")
-                                text: rowCard.modelData.name
-                                onTextEdited: rowCard.modelData.name = text
+                                text: rowCard.name
+                                onTextEdited: model.setProperty(index, "name", text)
                             }
 
                             TextField {
@@ -163,8 +162,8 @@ Dialog {
                                 width: Math.max(0, (parent.width - parent.spacing - removeButton.width) * 0.6)
                                 mono: true
                                 placeholderText: qsTr("Command, e.g. getprop ro.product.model")
-                                text: rowCard.modelData.command
-                                onTextEdited: rowCard.modelData.command = text
+                                text: rowCard.command
+                                onTextEdited: model.setProperty(index, "command", text)
                             }
 
                             Button {

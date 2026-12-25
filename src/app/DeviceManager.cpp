@@ -3648,7 +3648,7 @@ QVariantMap DeviceManager::gridExtractApk(const QString& package)
         if (id == 0) {
             return {{QStringLiteral("problem"), QStringLiteral("command")}};
         }
-        m_gridApkShells.emplace(id, GridApkJob{run, pkg, serial, name});
+        m_gridApkShells.emplace(id, GridApkJob{run, pkg, serial, name, QString(), false});
         target.insert(QStringLiteral("id"), static_cast<qint64>(id));
         targets[index] = target;
         qInfo() << "grid apk extract run" << run << "resolving" << pkg << "on" << serial;
@@ -3657,6 +3657,23 @@ QVariantMap DeviceManager::gridExtractApk(const QString& package)
             {QStringLiteral("kind"), QStringLiteral("apk")},
             {QStringLiteral("package"), pkg},
             {QStringLiteral("targets"), targets}};
+}
+
+quint64 DeviceManager::extractApkToFolder(const QString& serial, const QString& package, const QString& name,
+                                          const QString& folder)
+{
+    const QString pkg = package.trimmed();
+    if (serial.isEmpty() || pkg.isEmpty() || !validPackageName(pkg)) {
+        return 0;
+    }
+    const quint64 run = ++m_lastGridApkRun;
+    const quint64 id = appActions().shell(serial, QStringLiteral("pm path ") + pkg);
+    if (id == 0) {
+        return 0;
+    }
+    m_gridApkShells.emplace(id, GridApkJob{run, pkg, serial, name, folder, true});
+    qInfo() << "extract apk" << pkg << "from" << serial << "to" << folder;
+    return run;
 }
 
 int DeviceManager::retryGridConnections()
@@ -8763,7 +8780,9 @@ void DeviceManager::setAppCatalog(AppCatalog* catalog)
         m_catalog->setActions(
             {.act = [this](const QString& serial, PackageAction action,
                            const QString& package) { return startAppAction(serial, action, package); },
-             .install = [this](const QString& serial, const QString& apkPath) { return installOn(serial, apkPath); }});
+             .install = [this](const QString& serial, const QString& apkPath) { return installOn(serial, apkPath); },
+             .extract = [this](const QString& serial, const QString& package, const QString& label,
+                               const QString& folder) { return extractApkToFolder(serial, package, label, folder); }});
     }
 }
 
@@ -8908,53 +8927,68 @@ AppActions& DeviceManager::appActions()
 void DeviceManager::gridApkPathArrived(const GridApkJob& job, const QString& remote)
 {
     if (remote.isEmpty()) {
-        emit gridApkUpdated(static_cast<qint64>(job.run),
-                            {{QStringLiteral("id"), static_cast<qint64>(job.run)},
-                             {QStringLiteral("serial"), job.serial},
-                             {QStringLiteral("name"), job.name},
-                             {QStringLiteral("package"), job.package},
-                             {QStringLiteral("state"), QStringLiteral("failed")},
-                             {QStringLiteral("local"), QString()},
-                             {QStringLiteral("message"),
-                              tr("Could not find the APK path for %1").arg(job.package)}});
+        const QVariantMap result{{QStringLiteral("id"), static_cast<qint64>(job.run)},
+                                 {QStringLiteral("serial"), job.serial},
+                                 {QStringLiteral("name"), job.name},
+                                 {QStringLiteral("package"), job.package},
+                                 {QStringLiteral("state"), QStringLiteral("failed")},
+                                 {QStringLiteral("local"), QString()},
+                                 {QStringLiteral("message"),
+                                  tr("Could not find the APK path for %1").arg(job.package)}};
+        emit gridApkUpdated(static_cast<qint64>(job.run), result);
+        if (job.catalog && m_catalog != nullptr) {
+            m_catalog->extractUpdated(job.serial, result);
+        }
         return;
     }
-    const QString folder = QString::fromStdWString((dataDirectory() / "extracted_apks").wstring());
+    QString folder = job.folder;
+    if (folder.isEmpty()) {
+        folder = QString::fromStdWString((dataDirectory() / "extracted_apks").wstring());
+    }
     QDir().mkpath(folder);
     const qint64 transferId = m_transfers->pull(job.serial, remote, folder, QStringLiteral("apk-extract"));
     if (transferId == 0) {
-        emit gridApkUpdated(static_cast<qint64>(job.run),
-                            {{QStringLiteral("id"), static_cast<qint64>(job.run)},
-                             {QStringLiteral("serial"), job.serial},
-                             {QStringLiteral("name"), job.name},
-                             {QStringLiteral("package"), job.package},
-                             {QStringLiteral("state"), QStringLiteral("failed")},
-                             {QStringLiteral("local"), QString()},
-                             {QStringLiteral("message"), tr("Could not start the transfer")}});
+        const QVariantMap result{{QStringLiteral("id"), static_cast<qint64>(job.run)},
+                                 {QStringLiteral("serial"), job.serial},
+                                 {QStringLiteral("name"), job.name},
+                                 {QStringLiteral("package"), job.package},
+                                 {QStringLiteral("state"), QStringLiteral("failed")},
+                                 {QStringLiteral("local"), QString()},
+                                 {QStringLiteral("message"), tr("Could not start the transfer")}};
+        emit gridApkUpdated(static_cast<qint64>(job.run), result);
+        if (job.catalog && m_catalog != nullptr) {
+            m_catalog->extractUpdated(job.serial, result);
+        }
         return;
     }
     m_gridApkPulls.emplace(transferId, job);
-    emit gridApkUpdated(static_cast<qint64>(job.run),
-                        {{QStringLiteral("id"), static_cast<qint64>(job.run)},
-                         {QStringLiteral("serial"), job.serial},
-                         {QStringLiteral("name"), job.name},
-                         {QStringLiteral("package"), job.package},
-                         {QStringLiteral("state"), QStringLiteral("copying")},
-                         {QStringLiteral("local"), QString()},
-                         {QStringLiteral("message"), QString()}});
+    const QVariantMap result{{QStringLiteral("id"), static_cast<qint64>(job.run)},
+                             {QStringLiteral("serial"), job.serial},
+                             {QStringLiteral("name"), job.name},
+                             {QStringLiteral("package"), job.package},
+                             {QStringLiteral("state"), QStringLiteral("copying")},
+                             {QStringLiteral("local"), QString()},
+                             {QStringLiteral("message"), QString()}};
+    emit gridApkUpdated(static_cast<qint64>(job.run), result);
+    if (job.catalog && m_catalog != nullptr) {
+        m_catalog->extractUpdated(job.serial, result);
+    }
 }
 
 void DeviceManager::gridApkPullFinished(const GridApkJob& job, bool ok, const QString& local,
                                         const QString& message)
 {
-    emit gridApkUpdated(static_cast<qint64>(job.run),
-                        {{QStringLiteral("id"), static_cast<qint64>(job.run)},
-                         {QStringLiteral("serial"), job.serial},
-                         {QStringLiteral("name"), job.name},
-                         {QStringLiteral("package"), job.package},
-                         {QStringLiteral("state"), ok ? QStringLiteral("done") : QStringLiteral("failed")},
-                         {QStringLiteral("local"), local},
-                         {QStringLiteral("message"), message}});
+    const QVariantMap result{{QStringLiteral("id"), static_cast<qint64>(job.run)},
+                             {QStringLiteral("serial"), job.serial},
+                             {QStringLiteral("name"), job.name},
+                             {QStringLiteral("package"), job.package},
+                             {QStringLiteral("state"), ok ? QStringLiteral("done") : QStringLiteral("failed")},
+                             {QStringLiteral("local"), local},
+                             {QStringLiteral("message"), message}};
+    emit gridApkUpdated(static_cast<qint64>(job.run), result);
+    if (job.catalog && m_catalog != nullptr) {
+        m_catalog->extractUpdated(job.serial, result);
+    }
 }
 
 QString DeviceManager::adbRefusal(const QString& serial) const

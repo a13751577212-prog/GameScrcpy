@@ -770,6 +770,29 @@ int AppCatalog::install(const QList<QUrl>& files)
     return started;
 }
 
+int AppCatalog::extractApk(const QString& package, const QString& folder)
+{
+    if (!ready() || !m_actions.extract || package.isEmpty() || folder.isEmpty()) {
+        return 0;
+    }
+    QString target = folder;
+    if (target.startsWith(u"file:", Qt::CaseInsensitive)) {
+        target = QUrl(target).toLocalFile();
+    }
+    if (target.isEmpty()) {
+        return 0;
+    }
+    const AppItem* app = m_model.find(package);
+    const QString label = app != nullptr ? app->label : package;
+    const quint64 run = m_actions.extract(m_serial, package, label, target);
+    if (run == 0) {
+        emit reported(tr("Could not start extracting %1").arg(label), QStringLiteral("bad"));
+        return 0;
+    }
+    m_extracting[package] = run;
+    return static_cast<int>(run);
+}
+
 void AppCatalog::actionFinished(quint64 id, const QString& serial, const QString& package, bool ok,
                                 const QString& reason)
 {
@@ -830,6 +853,32 @@ void AppCatalog::installUpdated(const QVariantMap& job)
         relist();
     }
     emit workChanged();
+}
+
+void AppCatalog::extractUpdated(const QString& serial, const QVariantMap& result)
+{
+    if (serial != m_serial) {
+        return;
+    }
+    const QString state = result.value(QStringLiteral("state")).toString();
+    const QString package = result.value(QStringLiteral("package")).toString();
+    const QString name = result.value(QStringLiteral("name")).toString();
+    if (state == u"copying") {
+        emit reported(tr("Extracting %1…").arg(name), QStringLiteral("info"));
+        return;
+    }
+    const auto mine = m_extracting.find(package);
+    if (mine == m_extracting.end()) {
+        return;
+    }
+    m_extracting.erase(mine);
+    if (state == u"done") {
+        const QString local = result.value(QStringLiteral("local")).toString();
+        emit reported(tr("Extracted %1 to %2").arg(name, local), QStringLiteral("ok"));
+    } else {
+        emit reported(tr("Could not extract %1: %2").arg(name, result.value(QStringLiteral("message")).toString()),
+                      QStringLiteral("bad"));
+    }
 }
 
 std::optional<std::filesystem::path> AppCatalog::iconFile(const std::filesystem::path& directory,

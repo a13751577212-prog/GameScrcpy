@@ -677,8 +677,12 @@ private:
         QString package;
         QString serial;
         QString name;
+        QString folder;
+        bool catalog = false;
     };
     [[nodiscard]] QVariantList gridAdbTargets() const;
+    Q_INVOKABLE quint64 extractApkToFolder(const QString& serial, const QString& package, const QString& name,
+                                           const QString& folder);
     void gridApkPathArrived(const GridApkJob& job, const QString& remote);
     void gridApkPullFinished(const GridApkJob& job, bool ok, const QString& local, const QString& message);
     void setGridSeparate(const QString& serial, bool separate, bool activate);

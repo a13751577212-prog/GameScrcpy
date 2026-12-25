@@ -626,6 +626,13 @@ Item {
             enabled: page.selected !== ""
             onTriggered: AppCatalog.copyPackage(page.selected)
         }
+        MenuItem {
+            objectName: "appMenuExtract"
+            iconName: "import"
+            text: qsTr("Extract APK…")
+            enabled: page.selected !== ""
+            onTriggered: extractFolderPicker.open()
+        }
         MenuSeparator {
         }
         MenuItem {
@@ -705,6 +712,14 @@ Item {
         fileMode: FileDialog.OpenFiles
         nameFilters: [qsTr("Android apps (*.apk)")]
         onAccepted: AppCatalog.install(apkDialog.selectedFiles)
+    }
+
+    FolderDialog {
+        id: extractFolderPicker
+
+        objectName: "extractFolderPicker"
+        title: qsTr("Extract the APK of %1 to").arg(page.selectedLabel)
+        onAccepted: AppCatalog.extractApk(page.selected, extractFolderPicker.selectedFolder)
     }
 
     DropArea {
