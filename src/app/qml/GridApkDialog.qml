@@ -11,7 +11,7 @@ Dialog {
     property string page: "edit"
     property var activeRun: 0
     property var rows: []
-    property string package
+    property string pkg
 
     readonly property bool editing: page === "edit"
     readonly property real bodyLimit: (dialog.parent ? dialog.parent.height : 0) - 2 * Theme.space.x6l
@@ -25,14 +25,14 @@ Dialog {
         dialog.page = "edit"
         dialog.activeRun = 0
         dialog.rows = []
-        dialog.package = ""
+        dialog.pkg = ""
         dialog.open()
     }
 
     function start(operation) {
         dialog.activeRun = operation.run
         dialog.page = operation.kind
-        dialog.package = operation.package
+        dialog.pkg = operation.package
         const next = []
         for (const target of operation.targets) {
             next.push({serial: target.serial,
@@ -80,7 +80,7 @@ Dialog {
 
     objectName: "gridApkDialog"
     title: dialog.editing ? qsTr("Extract an app's APK")
-                          : qsTr("Extracting %1").arg(dialog.package)
+                          : qsTr("Extracting %1").arg(dialog.pkg)
     implicitWidth: Theme.size.dialogWidth + Theme.space.x6l
 
     onOpened: {
