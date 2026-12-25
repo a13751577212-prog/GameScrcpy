@@ -50,7 +50,6 @@ qt_add_qml_module(GameScrcpy
         qml/Gallery.qml
         qml/GridAdbDialog.qml
         qml/GridAdbPresetsDialog.qml
-        qml/GridApkDialog.qml
         qml/GridOverlay.qml
         qml/GridHintLayer.qml
         qml/GuideHero.qml

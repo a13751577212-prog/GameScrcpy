@@ -494,6 +494,7 @@ Item {
     DeviceCommand { id: notificationsCommand; command: "device.notifications" }
     DeviceCommand { id: quickSettingsCommand; command: "device.quickSettings" }
     DeviceCommand { id: collapsePanelsCommand; command: "device.collapsePanels" }
+    DeviceCommand { id: appsCommand; command: "device.apps" }
     CommandState { id: profilesCommand; command: "hub.profiles" }
     CommandState { id: tasksPageCommand; command: "hub.tasks" }
 
@@ -1580,6 +1581,13 @@ Item {
                     iconName: "history"
                     text: qsTr("Recordings…")
                     onTriggered: recordingsDialog.show(overlay.serial)
+                }
+                MenuItem {
+                    objectName: "appsInMore"
+                    iconName: "layout-grid"
+                    text: qsTr("Apps…")
+                    enabled: appsCommand.enabled
+                    onTriggered: appsCommand.trigger()
                 }
                 MenuItem {
                     id: panelsInMore

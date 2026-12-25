@@ -23,7 +23,6 @@ Item {
     readonly property int inset: 0
     readonly property bool popupOpen: cellMenu.visible || syncDialog.visible || remarkEdit.visible || adbMenu.visible
                                       || adbDialog.visible || apkDialog.visible || presetsDialog.visible
-                                      || apkExtractDialog.visible
     readonly property rect noticeArea: notice.visible ? Qt.rect(notice.x, notice.y, notice.width, notice.height)
                                                       : Qt.rect(0, 0, 0, 0)
     readonly property var syncHues: ["azure", "teal", "rose", "lime", "amber", "orange"].filter(
@@ -93,11 +92,6 @@ Item {
         presetsDialog.show()
     }
 
-    function openExtractApk() {
-        if (overlay.requireSelection())
-            apkExtractDialog.show()
-    }
-
     function reloadPresets() {
         overlay.adbPresets = DeviceManager.gridAdbPresets()
     }
@@ -139,24 +133,6 @@ Item {
         }
         adbDialog.start(operation)
         overlay.toast(qsTr("Installing APK on %n phone(s)", "", operation.targets.length), "package")
-    }
-
-    function reportApkProblem(problem: string) {
-        if (problem === "selection")
-            overlay.toast(qsTr("Select at least one phone in the grid first"), "triangle-alert")
-        else if (problem === "package")
-            overlay.toast(qsTr("Enter a valid app package name"), "triangle-alert")
-        else
-            overlay.toast(qsTr("Could not extract the APK"), "triangle-alert")
-    }
-
-    function startExtractApk(packageName: string) {
-        const operation = DeviceManager.gridExtractApk(packageName)
-        if (operation.problem !== undefined) {
-            overlay.reportApkProblem(operation.problem)
-            return
-        }
-        apkExtractDialog.start(operation)
     }
 
     function openSync(serial: string) {
@@ -225,10 +201,6 @@ Item {
 
         function onGridAdbUpdated(run, result) {
             adbDialog.update(run, result)
-        }
-
-        function onGridApkUpdated(run, result) {
-            apkExtractDialog.update(run, result)
         }
     }
 
@@ -1046,17 +1018,6 @@ Item {
             text: qsTr("Manage preset commands…")
             onTriggered: overlay.openAdbPresets()
         }
-
-        MenuSeparator {
-            visible: true
-        }
-
-        MenuItem {
-            objectName: "gridExtractApk"
-            iconName: "import"
-            text: qsTr("Extract app APK…")
-            onTriggered: overlay.openExtractApk()
-        }
     }
 
     GridAdbDialog {
@@ -1070,13 +1031,6 @@ Item {
         id: presetsDialog
 
         onSaved: list => overlay.savePresets(list)
-    }
-
-    GridApkDialog {
-        id: apkExtractDialog
-
-        onExtractRequested: packageName => overlay.startExtractApk(packageName)
-        onBatchCompleted: (text, icon) => overlay.toast(text, icon)
     }
 
     FileDialog {

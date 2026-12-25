@@ -7898,57 +7898,6 @@
     </message>
 </context>
 <context>
-    <name>GridApkDialog</name>
-    <message>
-        <source>Extract an app's APK</source>
-        <translation>提取应用 APK</translation>
-    </message>
-    <message>
-        <source>Extracting %1</source>
-        <translation>正在提取 %1</translation>
-    </message>
-    <message>
-        <source>Cancel</source>
-        <translation>取消</translation>
-    </message>
-    <message>
-        <source>Close</source>
-        <translation>关闭</translation>
-    </message>
-    <message>
-        <source>Extract</source>
-        <translation>提取</translation>
-    </message>
-    <message>
-        <source>Pull the installed APK of an app from every phone checked in the grid. Saved to the extracted_apks folder.</source>
-        <translation>从宫格中勾选的每台设备上拉取已安装应用的 APK，保存到 extracted_apks 文件夹。</translation>
-    </message>
-    <message>
-        <source>Waiting</source>
-        <translation>等待中</translation>
-    </message>
-    <message>
-        <source>Extracting…</source>
-        <translation>正在提取…</translation>
-    </message>
-    <message>
-        <source>Saved</source>
-        <translation>已保存</translation>
-    </message>
-    <message>
-        <source>Failed</source>
-        <translation>失败</translation>
-    </message>
-    <message>
-        <source>Running…</source>
-        <translation>执行中…</translation>
-    </message>
-    <message>
-        <source>APK extraction finished: %1 succeeded, %2 failed</source>
-        <translation>APK 提取完成：成功 %1 台，失败 %2 台</translation>
-    </message>
-</context>
-<context>
     <name>GuideHero</name>
     <message>
         <source>USB</source>
@@ -11507,6 +11456,10 @@
     <message>
         <source>Recordings…</source>
         <translation>录像…</translation>
+    </message>
+    <message>
+        <source>Apps…</source>
+        <translation>应用…</translation>
     </message>
     <message>
         <source>Close the extension panel</source>

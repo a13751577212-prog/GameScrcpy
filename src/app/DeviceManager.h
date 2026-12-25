@@ -357,7 +357,6 @@ public:
     Q_INVOKABLE QVariantMap gridAdbInstall(const QString& apkPath);
     Q_INVOKABLE QVariantList gridAdbPresets() const;
     Q_INVOKABLE void setGridAdbPresets(const QVariantList& presets);
-    Q_INVOKABLE QVariantMap gridExtractApk(const QString& package);
     Q_INVOKABLE void gridNavigation(const QString& serial, const QString& command);
     Q_INVOKABLE void gridScreen(const QString& serial, bool off);
     Q_INVOKABLE int retryGridConnections();
@@ -428,7 +427,6 @@ signals:
     void linkRevisionChanged();
     void gridMasterChanged();
     void gridAdbUpdated(qint64 run, const QVariantMap& result);
-    void gridApkUpdated(qint64 run, const QVariantMap& result);
     void phoneSuggested(int ticket, const QString& captureSerial, const QString& deviceId, double score);
     void rebootFailed(const QString& serial);
 
