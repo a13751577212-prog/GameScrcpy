@@ -355,6 +355,9 @@ public:
     Q_INVOKABLE void setGridFollowAll(bool on);
     Q_INVOKABLE QVariantMap gridAdbShell(const QString& command);
     Q_INVOKABLE QVariantMap gridAdbInstall(const QString& apkPath);
+    Q_INVOKABLE QVariantList gridAdbPresets() const;
+    Q_INVOKABLE void setGridAdbPresets(const QVariantList& presets);
+    Q_INVOKABLE QVariantMap gridExtractApk(const QString& package);
     Q_INVOKABLE void gridNavigation(const QString& serial, const QString& command);
     Q_INVOKABLE void gridScreen(const QString& serial, bool off);
     Q_INVOKABLE int retryGridConnections();
@@ -425,6 +428,7 @@ signals:
     void linkRevisionChanged();
     void gridMasterChanged();
     void gridAdbUpdated(qint64 run, const QVariantMap& result);
+    void gridApkUpdated(qint64 run, const QVariantMap& result);
     void phoneSuggested(int ticket, const QString& captureSerial, const QString& deviceId, double score);
     void rebootFailed(const QString& serial);
 
@@ -668,7 +672,15 @@ private:
     [[nodiscard]] bool canAutoMirror(const Row& row) const;
     void autoMirrorNow();
     void applyFollowSelection();
+    struct GridApkJob {
+        quint64 run = 0;
+        QString package;
+        QString serial;
+        QString name;
+    };
     [[nodiscard]] QVariantList gridAdbTargets() const;
+    void gridApkPathArrived(const GridApkJob& job, const QString& remote);
+    void gridApkPullFinished(const GridApkJob& job, bool ok, const QString& local, const QString& message);
     void setGridSeparate(const QString& serial, bool separate, bool activate);
     bool showFromGrid(const QString& serial, bool activate);
     [[nodiscard]] QString gridFront() const;
@@ -908,6 +920,9 @@ private:
     quint64 m_lastGridAdbRun = 0;
     std::map<quint64, quint64> m_gridShellRuns;
     std::map<quint64, quint64> m_gridInstallRuns;
+    quint64 m_lastGridApkRun = 0;
+    std::map<quint64, GridApkJob> m_gridApkShells; // shell job id -> job
+    std::map<qint64, GridApkJob> m_gridApkPulls;   // transfer id -> job
     bool m_autoMirror = true;
     bool m_gridAutoOpened = false;
     LogicConsole m_logicConsole;

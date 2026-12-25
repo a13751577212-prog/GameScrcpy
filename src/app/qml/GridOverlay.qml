@@ -12,6 +12,7 @@ Item {
     id: overlay
 
     property var cells: []
+    property var adbPresets: []
     readonly property var chosen: overlay.cells.find(entry => entry.master === true) ?? null
     readonly property real topInset: titleBar.height
     readonly property int footerHeight: Theme.size.control
@@ -21,7 +22,8 @@ Item {
     readonly property int margin: Theme.space.sm
     readonly property int inset: 0
     readonly property bool popupOpen: cellMenu.visible || syncDialog.visible || remarkEdit.visible || adbMenu.visible
-                                      || adbDialog.visible || apkDialog.visible
+                                      || adbDialog.visible || apkDialog.visible || presetsDialog.visible
+                                      || apkExtractDialog.visible
     readonly property rect noticeArea: notice.visible ? Qt.rect(notice.x, notice.y, notice.width, notice.height)
                                                       : Qt.rect(0, 0, 0, 0)
     readonly property var syncHues: ["azure", "teal", "rose", "lime", "amber", "orange"].filter(
@@ -87,6 +89,24 @@ Item {
             adbDialog.openCommand()
     }
 
+    function openAdbPresets() {
+        presetsDialog.show()
+    }
+
+    function openExtractApk() {
+        if (overlay.requireSelection())
+            apkExtractDialog.show()
+    }
+
+    function reloadPresets() {
+        overlay.adbPresets = DeviceManager.gridAdbPresets()
+    }
+
+    function savePresets(list) {
+        DeviceManager.setGridAdbPresets(list)
+        overlay.reloadPresets()
+    }
+
     function chooseApk() {
         if (overlay.requireSelection())
             apkDialog.open()
@@ -119,6 +139,24 @@ Item {
         }
         adbDialog.start(operation)
         overlay.toast(qsTr("Installing APK on %n phone(s)", "", operation.targets.length), "package")
+    }
+
+    function reportApkProblem(problem: string) {
+        if (problem === "selection")
+            overlay.toast(qsTr("Select at least one phone in the grid first"), "triangle-alert")
+        else if (problem === "package")
+            overlay.toast(qsTr("Enter a valid app package name"), "triangle-alert")
+        else
+            overlay.toast(qsTr("Could not extract the APK"), "triangle-alert")
+    }
+
+    function startExtractApk(packageName: string) {
+        const operation = DeviceManager.gridExtractApk(packageName)
+        if (operation.problem !== undefined) {
+            overlay.reportApkProblem(operation.problem)
+            return
+        }
+        apkExtractDialog.start(operation)
     }
 
     function openSync(serial: string) {
@@ -167,7 +205,10 @@ Item {
 
     objectName: "gridOverlay"
     Window.onWindowChanged: internal.attachChrome()
-    Component.onCompleted: internal.attachChrome()
+    Component.onCompleted: {
+        internal.attachChrome()
+        overlay.reloadPresets()
+    }
     onCellsChanged: {
         if (cellMenu.visible && overlay.cellOf(cellMenu.serial) === null)
             cellMenu.close()
@@ -184,6 +225,10 @@ Item {
 
         function onGridAdbUpdated(run, result) {
             adbDialog.update(run, result)
+        }
+
+        function onGridApkUpdated(run, result) {
+            apkExtractDialog.update(run, result)
         }
     }
 
@@ -971,12 +1016,66 @@ Item {
             text: qsTr("Run ADB command…")
             onTriggered: overlay.openAdbCommand()
         }
+
+        MenuSeparator {
+            visible: presetInstantiator.count > 0
+            height: visible ? implicitHeight : 0
+        }
+
+        Instantiator {
+            id: presetInstantiator
+
+            model: overlay.adbPresets
+
+            delegate: MenuItem {
+                required property var modelData
+
+                iconName: "terminal"
+                text: modelData.name !== "" ? modelData.name : modelData.command
+                description: modelData.name !== "" ? modelData.command : ""
+                onTriggered: overlay.startAdbShell(modelData.command)
+            }
+
+            onObjectAdded: (index, object) => adbMenu.insertItem(index + 3, object as Item)
+            onObjectRemoved: (index, object) => adbMenu.removeItem(object as Item)
+        }
+
+        MenuItem {
+            objectName: "gridAdbPresets"
+            iconName: "sliders-horizontal"
+            text: qsTr("Manage preset commands…")
+            onTriggered: overlay.openAdbPresets()
+        }
+
+        MenuSeparator {
+            visible: true
+        }
+
+        MenuItem {
+            objectName: "gridExtractApk"
+            iconName: "import"
+            text: qsTr("Extract app APK…")
+            onTriggered: overlay.openExtractApk()
+        }
     }
 
     GridAdbDialog {
         id: adbDialog
 
         onRunRequested: command => overlay.startAdbShell(command)
+        onBatchCompleted: (text, icon) => overlay.toast(text, icon)
+    }
+
+    GridAdbPresetsDialog {
+        id: presetsDialog
+
+        onSaved: list => overlay.savePresets(list)
+    }
+
+    GridApkDialog {
+        id: apkExtractDialog
+
+        onExtractRequested: packageName => overlay.startExtractApk(packageName)
         onBatchCompleted: (text, icon) => overlay.toast(text, icon)
     }
 

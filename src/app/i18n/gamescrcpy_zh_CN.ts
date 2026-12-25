@@ -7754,6 +7754,14 @@
         <source>Android apps (*.apk)</source>
         <translation>安卓应用 (*.apk)</translation>
     </message>
+    <message>
+        <source>Manage preset commands…</source>
+        <translation>管理预设命令…</translation>
+    </message>
+    <message>
+        <source>Extract app APK…</source>
+        <translation>提取应用 APK…</translation>
+    </message>
 </context>
 <context>
     <name>GridAdbDialog</name>
@@ -7840,6 +7848,96 @@
     <message>
         <source>ADB command finished: %1 succeeded, %2 failed</source>
         <translation>ADB 命令执行完成：成功 %1 台，失败 %2 台</translation>
+    </message>
+</context>
+<context>
+    <name>GridAdbPresetsDialog</name>
+    <message>
+        <source>ADB preset commands</source>
+        <translation>ADB 预设命令</translation>
+    </message>
+    <message>
+        <source>Add</source>
+        <translation>添加</translation>
+    </message>
+    <message>
+        <source>Cancel</source>
+        <translation>取消</translation>
+    </message>
+    <message>
+        <source>Save</source>
+        <translation>保存</translation>
+    </message>
+    <message>
+        <source>Preset commands appear in the ADB menu so you can run them on every checked phone with one tap.</source>
+        <translation>预设命令会出现在 ADB 菜单中，点击即可在每台已勾选的设备上执行。</translation>
+    </message>
+    <message>
+        <source>No preset commands yet. Click Add to create one.</source>
+        <translation>还没有预设命令，点击「添加」创建一条。</translation>
+    </message>
+    <message>
+        <source>Name (optional)</source>
+        <translation>名称（可选）</translation>
+    </message>
+    <message>
+        <source>Command, e.g. getprop ro.product.model</source>
+        <translation>命令，例如 getprop ro.product.model</translation>
+    </message>
+    <message>
+        <source>Remove</source>
+        <translation>移除</translation>
+    </message>
+</context>
+<context>
+    <name>GridApkDialog</name>
+    <message>
+        <source>Extract an app's APK</source>
+        <translation>提取应用 APK</translation>
+    </message>
+    <message>
+        <source>Extracting %1</source>
+        <translation>正在提取 %1</translation>
+    </message>
+    <message>
+        <source>Cancel</source>
+        <translation>取消</translation>
+    </message>
+    <message>
+        <source>Close</source>
+        <translation>关闭</translation>
+    </message>
+    <message>
+        <source>Extract</source>
+        <translation>提取</translation>
+    </message>
+    <message>
+        <source>Pull the installed APK of an app from every phone checked in the grid. Saved to the extracted_apks folder.</source>
+        <translation>从宫格中勾选的每台设备上拉取已安装应用的 APK，保存到 extracted_apks 文件夹。</translation>
+    </message>
+    <message>
+        <source>Waiting</source>
+        <translation>等待中</translation>
+    </message>
+    <message>
+        <source>Extracting…</source>
+        <translation>正在提取…</translation>
+    </message>
+    <message>
+        <source>Saved</source>
+        <translation>已保存</translation>
+    </message>
+    <message>
+        <source>Failed</source>
+        <translation>失败</translation>
+    </message>
+    <message>
+        <source>Running…</source>
+        <translation>执行中…</translation>
+    </message>
+    <message>
+        <source>APK extraction finished: %1 succeeded, %2 failed</source>
+        <translation>APK 提取完成：成功 %1 台，失败 %2 台</translation>
     </message>
 </context>
 <context>
