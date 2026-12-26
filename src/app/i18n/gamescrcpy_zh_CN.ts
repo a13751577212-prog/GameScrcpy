@@ -7765,8 +7765,12 @@
         <translation>以 Root 安装</translation>
     </message>
     <message>
-        <source>Root</source>
-        <translation>Root</translation>
+        <source>Install APKs as root</source>
+        <translation>以 Root 安装 APK</translation>
+    </message>
+    <message>
+        <source>Installs with su -c to bypass the phone's install-permission check. Only works on rooted phones.</source>
+        <translation>使用 su -c 安装以绕过手机的安装权限校验，仅对已 root 的手机有效。</translation>
     </message>
     <message>
         <source>Run ADB command…</source>

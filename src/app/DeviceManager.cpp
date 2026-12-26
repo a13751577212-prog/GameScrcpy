@@ -3595,22 +3595,31 @@ QString installPrefsFile()
 
 bool DeviceManager::rootInstallEnabled() const
 {
-    QFile file(installPrefsFile());
-    if (!file.open(QIODevice::ReadOnly)) {
-        return false;
+    if (!m_rootInstall) {
+        QFile file(installPrefsFile());
+        bool on = false;
+        if (file.open(QIODevice::ReadOnly)) {
+            const QJsonDocument doc = QJsonDocument::fromJson(file.readAll());
+            on = doc.isObject() && doc.object().value(QStringLiteral("root")).toBool();
+        }
+        m_rootInstall = on;
     }
-    const QJsonDocument doc = QJsonDocument::fromJson(file.readAll());
-    return doc.isObject() && doc.object().value(QStringLiteral("root")).toBool();
+    return *m_rootInstall;
 }
 
 void DeviceManager::setRootInstallEnabled(bool on)
 {
+    if (m_rootInstall && *m_rootInstall == on) {
+        return;
+    }
+    m_rootInstall = on;
     QFile file(installPrefsFile());
     if (!file.open(QIODevice::WriteOnly | QIODevice::Truncate)) {
         qWarning() << "cannot write install prefs" << file.errorString();
         return;
     }
     file.write(QJsonDocument(QJsonObject{{QStringLiteral("root"), on}}).toJson(QJsonDocument::Indented));
+    emit rootInstallChanged();
 }
 
 QVariantList DeviceManager::gridAdbPresets() const

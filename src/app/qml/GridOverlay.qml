@@ -999,15 +999,6 @@ Item {
         }
 
         MenuItem {
-            objectName: "gridAdbInstallRoot"
-            checkable: true
-            checked: DeviceManager.rootInstallEnabled
-            iconName: "zap"
-            text: qsTr("Install as root")
-            onTriggered: DeviceManager.setRootInstallEnabled(checked)
-        }
-
-        MenuItem {
             objectName: "gridAdbCommand"
             iconName: "terminal"
             text: qsTr("Run ADB command…")
@@ -1033,7 +1024,7 @@ Item {
                 onTriggered: overlay.startAdbShell(modelData.command)
             }
 
-            onObjectAdded: (index, object) => adbMenu.insertItem(index + 3, object as Item)
+            onObjectAdded: (index, object) => adbMenu.insertItem(index + 2, object as Item)
             onObjectRemoved: (index, object) => adbMenu.removeItem(object as Item)
         }
 

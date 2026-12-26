@@ -330,18 +330,6 @@ Item {
                 }
 
                 Button {
-                    objectName: "batchInstallRoot"
-                    anchors.verticalCenter: parent.verticalCenter
-                    small: true
-                    checkable: true
-                    checked: DeviceManager.rootInstallEnabled
-                    iconName: "zap"
-                    text: qsTr("Root")
-                    enabled: bar.batch.canInstall
-                    onClicked: DeviceManager.setRootInstallEnabled(checked)
-                }
-
-                Button {
                     objectName: "batchSendFiles"
                     anchors.verticalCenter: parent.verticalCenter
                     small: true

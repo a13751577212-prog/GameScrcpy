@@ -98,6 +98,47 @@ Dialog {
             width: parent.width
             spacing: Theme.space.md
 
+            Row {
+                width: parent.width
+                spacing: Theme.space.md
+
+                Column {
+                    width: parent.width - rootSwitch.width - parent.spacing
+                    spacing: Theme.space.xs
+
+                    Text {
+                        width: parent.width
+                        textFormat: Text.PlainText
+                        text: qsTr("Install APKs as root")
+                        wrapMode: Text.Wrap
+                        color: Theme.colors.textPrimary
+                        font.pixelSize: Theme.type.body.size
+                    }
+                    Text {
+                        width: parent.width
+                        textFormat: Text.PlainText
+                        text: qsTr("Installs with su -c to bypass the phone's install-permission check. Only works on rooted phones.")
+                        wrapMode: Text.Wrap
+                        color: Theme.colors.textSecondary
+                        font.pixelSize: Theme.type.caption.size
+                    }
+                }
+
+                Switch {
+                    id: rootSwitch
+
+                    objectName: "gridAdbRootInstallSwitch"
+                    checked: DeviceManager.rootInstallEnabled
+                    onToggled: DeviceManager.setRootInstallEnabled(checked)
+                }
+            }
+
+            Rectangle {
+                width: parent.width
+                height: 1
+                color: Theme.colors.strokeSubtle
+            }
+
             Text {
                 width: parent.width
                 textFormat: Text.PlainText

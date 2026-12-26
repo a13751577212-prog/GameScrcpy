@@ -164,18 +164,6 @@ Item {
         }
 
         Button {
-            objectName: "installApkRootButton"
-            anchors.verticalCenter: parent.verticalCenter
-            visible: !AppCatalog.selecting
-            checkable: true
-            checked: DeviceManager.rootInstallEnabled
-            iconName: "zap"
-            text: qsTr("Root")
-            enabled: AppCatalog.ready
-            onClicked: DeviceManager.setRootInstallEnabled(checked)
-        }
-
-        Button {
             objectName: "selectButton"
             anchors.verticalCenter: parent.verticalCenter
             visible: !AppCatalog.selecting

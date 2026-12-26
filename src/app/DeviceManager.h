@@ -155,6 +155,7 @@ class DeviceManager : public QAbstractListModel
     Q_PROPERTY(QString gridMasterSerial READ gridMasterSerial NOTIFY gridMasterChanged FINAL)
     Q_PROPERTY(QVariantList taskRuns READ taskRuns NOTIFY taskRunsChanged FINAL)
     Q_PROPERTY(QVariantList taskHistory READ taskHistory NOTIFY taskRunsChanged FINAL)
+    Q_PROPERTY(bool rootInstallEnabled READ rootInstallEnabled WRITE setRootInstallEnabled NOTIFY rootInstallChanged FINAL)
     Q_PROPERTY(gs::app::DeviceBatch* batch READ batch CONSTANT FINAL)
     Q_PROPERTY(QVariantList otherVideoDevices READ otherVideoDevices NOTIFY capturesChanged FINAL)
     Q_PROPERTY(int backgroundRevision READ backgroundRevision NOTIFY backgroundsChanged FINAL)
@@ -357,8 +358,8 @@ public:
     Q_INVOKABLE QVariantMap gridAdbInstall(const QString& apkPath, bool root = false);
     Q_INVOKABLE QVariantList gridAdbPresets() const;
     Q_INVOKABLE void setGridAdbPresets(const QVariantList& presets);
-    Q_INVOKABLE bool rootInstallEnabled() const;
-    Q_INVOKABLE void setRootInstallEnabled(bool on);
+    bool rootInstallEnabled() const;
+    void setRootInstallEnabled(bool on);
     Q_INVOKABLE void gridNavigation(const QString& serial, const QString& command);
     Q_INVOKABLE void gridScreen(const QString& serial, bool off);
     Q_INVOKABLE int retryGridConnections();
@@ -425,6 +426,7 @@ signals:
     void transferUpdated(const QVariantMap& job);
     void capturesChanged();
     void backgroundsChanged();
+    void rootInstallChanged();
     void extensionStopped(const QString& name);
     void linkRevisionChanged();
     void gridMasterChanged();
@@ -929,6 +931,7 @@ private:
     std::map<qint64, GridApkJob> m_gridApkPulls;   // transfer id -> job
     bool m_autoMirror = true;
     bool m_gridAutoOpened = false;
+    mutable std::optional<bool> m_rootInstall;
     LogicConsole m_logicConsole;
     std::map<QString, QPointer<QObject>> m_workbenches;
     QPointer<TaskLibrary> m_tasks;
