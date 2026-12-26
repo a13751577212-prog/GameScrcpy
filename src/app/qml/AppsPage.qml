@@ -17,7 +17,6 @@ Item {
     readonly property int cellMinimum: Theme.size.componentTile + Theme.space.x3l
     readonly property bool canLaunch: selected !== "" && AppCatalog.ready && AppCatalog.currentApp.enabled === true
     readonly property bool canManage: selected !== "" && AppCatalog.ready && !AppCatalog.busy
-    property bool rootInstall: false
 
     signal back()
 
@@ -161,23 +160,19 @@ Item {
             iconName: "import"
             text: qsTr("Install APK…")
             enabled: AppCatalog.ready
-            onClicked: {
-                page.rootInstall = false
-                apkDialog.open()
-            }
+            onClicked: apkDialog.open()
         }
 
         Button {
             objectName: "installApkRootButton"
             anchors.verticalCenter: parent.verticalCenter
             visible: !AppCatalog.selecting
+            checkable: true
+            checked: DeviceManager.rootInstallEnabled
             iconName: "zap"
-            text: qsTr("Install as root…")
+            text: qsTr("Root")
             enabled: AppCatalog.ready
-            onClicked: {
-                page.rootInstall = true
-                apkDialog.open()
-            }
+            onClicked: DeviceManager.setRootInstallEnabled(checked)
         }
 
         Button {
@@ -728,11 +723,7 @@ Item {
         title: qsTr("Install APK on %1").arg(AppCatalog.phoneName)
         fileMode: FileDialog.OpenFiles
         nameFilters: [qsTr("Android apps (*.apk)")]
-        onAccepted: {
-            AppCatalog.install(apkDialog.selectedFiles, page.rootInstall)
-            page.rootInstall = false
-        }
-        onRejected: page.rootInstall = false
+        onAccepted: AppCatalog.install(apkDialog.selectedFiles, DeviceManager.rootInstallEnabled)
     }
 
     FolderDialog {

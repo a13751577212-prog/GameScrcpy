@@ -261,8 +261,29 @@ QString failureReason(const QString& code)
     if (code == u"INSTALL_FAILED_USER_RESTRICTED") {
         return AppActions::tr("The phone does not allow installs from a computer");
     }
+    if (code == u"INSTALL_FAILED_DUPLICATE_PERMISSION") {
+        return AppActions::tr("A permission conflicts with an already installed app");
+    }
+    if (code == u"INSTALL_FAILED_CONFLICTING_PROVIDER") {
+        return AppActions::tr("A content provider conflicts with an already installed app");
+    }
+    if (code == u"INSTALL_FAILED_NO_MATCHING_ABIS") {
+        return AppActions::tr("The app does not support this phone's processor");
+    }
+    if (code == u"INSTALL_FAILED_TEST_ONLY") {
+        return AppActions::tr("The app can only be installed in test mode");
+    }
+    if (code == u"INSTALL_FAILED_MISSING_SHARED_LIBRARY") {
+        return AppActions::tr("A required system library is missing");
+    }
+    if (code == u"INSTALL_FAILED_DEXOPT") {
+        return AppActions::tr("The app could not be optimized for this phone");
+    }
     if (code == u"DELETE_FAILED_USER_RESTRICTED") {
         return AppActions::tr("The phone does not allow removing this app");
+    }
+    if (code == u"DELETE_FAILED_INTERNAL_ERROR") {
+        return AppActions::tr("The app could not be removed");
     }
     return code;
 }

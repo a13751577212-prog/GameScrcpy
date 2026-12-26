@@ -3586,6 +3586,31 @@ QString presetFile()
     return QString::fromStdWString((dataDirectory() / "grid_adb_presets.json").wstring());
 }
 
+QString installPrefsFile()
+{
+    return QString::fromStdWString((dataDirectory() / "install_prefs.json").wstring());
+}
+
+}
+
+bool DeviceManager::rootInstallEnabled() const
+{
+    QFile file(installPrefsFile());
+    if (!file.open(QIODevice::ReadOnly)) {
+        return false;
+    }
+    const QJsonDocument doc = QJsonDocument::fromJson(file.readAll());
+    return doc.isObject() && doc.object().value(QStringLiteral("root")).toBool();
+}
+
+void DeviceManager::setRootInstallEnabled(bool on)
+{
+    QFile file(installPrefsFile());
+    if (!file.open(QIODevice::WriteOnly | QIODevice::Truncate)) {
+        qWarning() << "cannot write install prefs" << file.errorString();
+        return;
+    }
+    file.write(QJsonDocument(QJsonObject{{QStringLiteral("root"), on}}).toJson(QJsonDocument::Indented));
 }
 
 QVariantList DeviceManager::gridAdbPresets() const

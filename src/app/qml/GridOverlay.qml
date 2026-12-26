@@ -106,13 +106,6 @@ Item {
             apkDialog.open()
     }
 
-    function chooseApkRoot() {
-        if (overlay.requireSelection()) {
-            internal.apkRoot = true
-            apkDialog.open()
-        }
-    }
-
     function reportAdbProblem(problem: string) {
         if (problem === "selection")
             overlay.toast(qsTr("Select at least one phone in the grid first"), "triangle-alert")
@@ -261,7 +254,6 @@ Item {
         property string remarkSerial
         property bool networkWaiting: false
         property string networkName
-        property bool apkRoot: false
 
         function attachChrome() {
             if (chromeAttached || overlay.Window.window === null)
@@ -1008,9 +1000,11 @@ Item {
 
         MenuItem {
             objectName: "gridAdbInstallRoot"
+            checkable: true
+            checked: DeviceManager.rootInstallEnabled
             iconName: "zap"
-            text: qsTr("Install APK as root…")
-            onTriggered: overlay.chooseApkRoot()
+            text: qsTr("Install as root")
+            onTriggered: DeviceManager.setRootInstallEnabled(checked)
         }
 
         MenuItem {
@@ -1070,11 +1064,7 @@ Item {
         title: qsTr("Choose an APK to install on the checked phones")
         fileMode: FileDialog.OpenFile
         nameFilters: [qsTr("Android apps (*.apk)")]
-        onAccepted: {
-            overlay.startApkInstall(apkDialog.selectedFile, internal.apkRoot)
-            internal.apkRoot = false
-        }
-        onRejected: internal.apkRoot = false
+        onAccepted: overlay.startApkInstall(apkDialog.selectedFile, DeviceManager.rootInstallEnabled)
     }
 
     SyncDialog {

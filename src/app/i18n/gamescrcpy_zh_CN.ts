@@ -7761,12 +7761,12 @@
         <translation>安装 APK…</translation>
     </message>
     <message>
-        <source>Install APK as root…</source>
-        <translation>以 Root 安装 APK…</translation>
+        <source>Install as root</source>
+        <translation>以 Root 安装</translation>
     </message>
     <message>
-        <source>Install as root…</source>
-        <translation>以 Root 安装…</translation>
+        <source>Root</source>
+        <translation>Root</translation>
     </message>
     <message>
         <source>Run ADB command…</source>
@@ -21503,6 +21503,34 @@
     <message>
         <source>The phone does not allow removing this app</source>
         <translation>手机不允许卸载这个应用</translation>
+    </message>
+    <message>
+        <source>A permission conflicts with an already installed app</source>
+        <translation>某个权限与已安装的应用冲突</translation>
+    </message>
+    <message>
+        <source>A content provider conflicts with an already installed app</source>
+        <translation>某个内容提供者与已安装的应用冲突</translation>
+    </message>
+    <message>
+        <source>The app does not support this phone's processor</source>
+        <translation>应用不支持这台手机的处理器</translation>
+    </message>
+    <message>
+        <source>The app can only be installed in test mode</source>
+        <translation>该应用只能在测试模式下安装</translation>
+    </message>
+    <message>
+        <source>A required system library is missing</source>
+        <translation>缺少所需的系统库</translation>
+    </message>
+    <message>
+        <source>The app could not be optimized for this phone</source>
+        <translation>应用无法针对这台手机进行优化</translation>
+    </message>
+    <message>
+        <source>The app could not be removed</source>
+        <translation>应用无法卸载</translation>
     </message>
     <message>
         <source>Not a valid package name</source>

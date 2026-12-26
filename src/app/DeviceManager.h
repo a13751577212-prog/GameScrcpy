@@ -357,6 +357,8 @@ public:
     Q_INVOKABLE QVariantMap gridAdbInstall(const QString& apkPath, bool root = false);
     Q_INVOKABLE QVariantList gridAdbPresets() const;
     Q_INVOKABLE void setGridAdbPresets(const QVariantList& presets);
+    Q_INVOKABLE bool rootInstallEnabled() const;
+    Q_INVOKABLE void setRootInstallEnabled(bool on);
     Q_INVOKABLE void gridNavigation(const QString& serial, const QString& command);
     Q_INVOKABLE void gridScreen(const QString& serial, bool off);
     Q_INVOKABLE int retryGridConnections();
