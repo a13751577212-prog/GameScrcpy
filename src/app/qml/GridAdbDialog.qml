@@ -29,7 +29,7 @@ Dialog {
         dialog.open()
     }
 
-    function start(operation) {
+    function start(operation, background) {
         dialog.activeRun = operation.run
         dialog.page = operation.kind
         dialog.subject = operation.kind === "install" ? operation.name : operation.command
@@ -47,7 +47,11 @@ Dialog {
                        err: ""})
         }
         dialog.rows = next
-        dialog.open()
+        if (background) {
+            dialog.close()
+        } else {
+            dialog.open()
+        }
     }
 
     function update(run, result) {

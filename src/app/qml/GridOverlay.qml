@@ -121,7 +121,7 @@ Item {
             overlay.reportAdbProblem(operation.problem)
             return
         }
-        adbDialog.start(operation)
+        adbDialog.start(operation, true)
         overlay.toast(qsTr("Running ADB command on %n phone(s)", "", operation.targets.length), "terminal")
     }
 
@@ -131,7 +131,7 @@ Item {
             overlay.reportAdbProblem(operation.problem)
             return
         }
-        adbDialog.start(operation)
+        adbDialog.start(operation, true)
         overlay.toast(qsTr("Installing APK on %n phone(s)", "", operation.targets.length), "package")
     }
 
@@ -338,6 +338,13 @@ Item {
         id: networkCommand
 
         command: "device.network"
+        target: cellMenu.serial
+    }
+
+    CommandState {
+        id: appsCommand
+
+        command: "device.apps"
         target: cellMenu.serial
     }
 
@@ -943,6 +950,14 @@ Item {
                 overlay.toast(qsTr("Rebooting %1").arg(entry?.name ?? cellMenu.serial), "refresh-cw")
                 DeviceManager.rebootDevice(cellMenu.serial)
             }
+        }
+
+        MenuItem {
+            objectName: "gridMenuApps"
+            iconName: "layout-grid"
+            text: qsTr("Apps…")
+            enabled: appsCommand.enabled
+            onTriggered: appsCommand.trigger()
         }
 
         MenuItem {

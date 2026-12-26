@@ -7703,6 +7703,10 @@
         <translation>重启这台设备</translation>
     </message>
     <message>
+        <source>Apps…</source>
+        <translation>应用…</translation>
+    </message>
+    <message>
         <source>Rebooting %1</source>
         <translation>正在重启 %1</translation>
     </message>
