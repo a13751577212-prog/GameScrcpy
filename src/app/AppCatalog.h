@@ -146,7 +146,7 @@ public:
 
     struct Actions {
         std::function<quint64(const QString& serial, PackageAction action, const QString& package)> act;
-        std::function<quint64(const QString& serial, const QString& apkPath)> install;
+        std::function<quint64(const QString& serial, const QString& apkPath, bool root)> install;
         std::function<quint64(const QString& serial, const QString& package, const QString& label,
                               const QString& folder)>
             extract;
@@ -195,7 +195,7 @@ public:
     Q_INVOKABLE void clearChecked();
     Q_INVOKABLE QVariantMap plan(const QString& action, bool batch) const;
     Q_INVOKABLE int run(const QString& action, const QStringList& packages);
-    Q_INVOKABLE int install(const QList<QUrl>& files);
+    Q_INVOKABLE int install(const QList<QUrl>& files, bool root = false);
     Q_INVOKABLE int extractApk(const QString& package, const QString& folder);
 
     void listed(const QString& serial, std::uint32_t requestId, const std::vector<protocol::AppEntry>& apps);

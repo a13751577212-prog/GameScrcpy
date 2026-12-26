@@ -477,7 +477,9 @@ DeviceManager::DeviceManager(adb::AdbClient adb, std::filesystem::path adbExecut
         {.startTask = [this](const QString& id, const QString& serial) { return startTask(id, serial); },
          .launchApp = [this](const QString& serial, const QString& package,
                              const QString& label) { launchApp(serial, package, label, false); },
-         .installApk = [this](const QStringList& serials, const QString& apkPath) { installApk(serials, apkPath); },
+         .installApk = [this](const QStringList& serials, const QString& apkPath, bool root) {
+             installApk(serials, apkPath, root);
+         },
          .pushFiles = [this](const QStringList& serials,
                              const QStringList& localPaths) { pushFiles(serials, localPaths); }},
         this);
@@ -3551,7 +3553,7 @@ QVariantMap DeviceManager::gridAdbShell(const QString& input)
             {QStringLiteral("targets"), targets}};
 }
 
-QVariantMap DeviceManager::gridAdbInstall(const QString& apkPath)
+QVariantMap DeviceManager::gridAdbInstall(const QString& apkPath, bool root)
 {
     QVariantList targets = gridAdbTargets();
     if (targets.isEmpty()) {
@@ -3566,7 +3568,7 @@ QVariantMap DeviceManager::gridAdbInstall(const QString& apkPath)
     for (qsizetype index = 0; index < targets.size(); ++index) {
         QVariantMap target = targets[index].toMap();
         const QString serial = target.value(QStringLiteral("serial")).toString();
-        const quint64 id = installOn(serial, local);
+        const quint64 id = installOn(serial, local, root);
         m_gridInstallRuns.emplace(id, run);
         target.insert(QStringLiteral("id"), static_cast<qint64>(id));
         targets[index] = target;
@@ -8750,7 +8752,9 @@ void DeviceManager::setAppCatalog(AppCatalog* catalog)
         m_catalog->setActions(
             {.act = [this](const QString& serial, PackageAction action,
                            const QString& package) { return startAppAction(serial, action, package); },
-             .install = [this](const QString& serial, const QString& apkPath) { return installOn(serial, apkPath); },
+             .install = [this](const QString& serial, const QString& apkPath, bool root) {
+                 return installOn(serial, apkPath, root);
+             },
              .extract = [this](const QString& serial, const QString& package, const QString& label,
                                const QString& folder) { return extractApkToFolder(serial, package, label, folder); }});
     }
@@ -8822,7 +8826,7 @@ void DeviceManager::launchApp(const QString& serial, const QString& package, con
     openAppDisplay(phone, package, label);
 }
 
-void DeviceManager::installApk(const QStringList& serials, const QString& apkPath)
+void DeviceManager::installApk(const QStringList& serials, const QString& apkPath, bool root)
 {
     QStringList started;
     for (const QString& serial : serials) {
@@ -8830,7 +8834,7 @@ void DeviceManager::installApk(const QStringList& serials, const QString& apkPat
             continue;
         }
         started.append(serial);
-        installOn(serial, apkPath);
+        installOn(serial, apkPath, root);
     }
 }
 
@@ -8973,15 +8977,15 @@ QString DeviceManager::adbRefusal(const QString& serial) const
     return {};
 }
 
-quint64 DeviceManager::installOn(const QString& serial, const QString& apkPath)
+quint64 DeviceManager::installOn(const QString& serial, const QString& apkPath, bool root)
 {
     const QString local =
         apkPath.startsWith(u"file:", Qt::CaseInsensitive) ? QUrl(apkPath).toLocalFile() : apkPath;
     if (const QString refusal = adbRefusal(serial); !refusal.isEmpty()) {
         return appActions().refuse(serial, local, refusal);
     }
-    qInfo("installing %s on %s", qUtf8Printable(local), qUtf8Printable(serial));
-    return appActions().install(serial, local);
+    qInfo("installing %s on %s (root=%s)", qUtf8Printable(local), qUtf8Printable(serial), root ? "yes" : "no");
+    return appActions().install(serial, local, root);
 }
 
 quint64 DeviceManager::startAppAction(const QString& serial, PackageAction action, const QString& package)

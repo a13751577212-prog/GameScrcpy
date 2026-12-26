@@ -14,6 +14,7 @@ Item {
     readonly property DeviceBatch batch: DeviceManager.batch
     readonly property bool shown: batch.selecting || batch.jobs.length > 0
     property bool expanded: true
+    property bool rootInstall: false
 
     function launchApp(packageName: string, label: string) {
         bar.batch.launchApp(packageName, label)
@@ -326,7 +327,23 @@ Item {
                     iconName: "import"
                     text: qsTr("Install APK…")
                     enabled: bar.batch.canInstall
-                    onClicked: apkDialog.open()
+                    onClicked: {
+                        bar.rootInstall = false
+                        apkDialog.open()
+                    }
+                }
+
+                Button {
+                    objectName: "batchInstallRoot"
+                    anchors.verticalCenter: parent.verticalCenter
+                    small: true
+                    iconName: "zap"
+                    text: qsTr("Install as root…")
+                    enabled: bar.batch.canInstall
+                    onClicked: {
+                        bar.rootInstall = true
+                        apkDialog.open()
+                    }
                 }
 
                 Button {
@@ -491,7 +508,11 @@ Item {
         title: qsTr("Choose an APK to install on the selected phones")
         fileMode: FileDialog.OpenFile
         nameFilters: [qsTr("Android apps (*.apk)")]
-        onAccepted: bar.batch.installApk(apkDialog.selectedFile)
+        onAccepted: {
+            bar.batch.installApk(apkDialog.selectedFile, bar.rootInstall)
+            bar.rootInstall = false
+        }
+        onRejected: bar.rootInstall = false
     }
 
     FileDialog {

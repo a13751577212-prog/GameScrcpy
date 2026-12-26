@@ -162,7 +162,7 @@ void DeviceBatch::launchApp(const QString& package, const QString& label)
     emit jobsChanged();
 }
 
-void DeviceBatch::installApk(const QUrl& file)
+void DeviceBatch::installApk(const QUrl& file, bool root)
 {
     const QString path = file.isLocalFile() ? file.toLocalFile() : QString();
     if (path.isEmpty() || !m_actions.installApk || m_selected.isEmpty()) {
@@ -186,7 +186,7 @@ void DeviceBatch::installApk(const QUrl& file)
     }
     emit jobsChanged();
     if (!targets.isEmpty()) {
-        m_actions.installApk(targets, path);
+        m_actions.installApk(targets, path, root);
     }
 }
 

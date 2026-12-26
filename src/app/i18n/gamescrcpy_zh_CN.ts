@@ -7750,9 +7750,23 @@
             <numerusform>正在 %n 台设备上安装 APK</numerusform>
         </translation>
     </message>
+    <message numerus="yes">
+        <source>Installing APK (root) on %n phone(s)</source>
+        <translation>
+            <numerusform>正在 %n 台设备上以 Root 安装 APK</numerusform>
+        </translation>
+    </message>
     <message>
         <source>Install APK…</source>
         <translation>安装 APK…</translation>
+    </message>
+    <message>
+        <source>Install APK as root…</source>
+        <translation>以 Root 安装 APK…</translation>
+    </message>
+    <message>
+        <source>Install as root…</source>
+        <translation>以 Root 安装…</translation>
     </message>
     <message>
         <source>Run ADB command…</source>

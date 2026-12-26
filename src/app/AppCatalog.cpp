@@ -743,7 +743,7 @@ int AppCatalog::run(const QString& action, const QStringList& packages)
     return batch.total;
 }
 
-int AppCatalog::install(const QList<QUrl>& files)
+int AppCatalog::install(const QList<QUrl>& files, bool root)
 {
     if (!ready() || !m_actions.install) {
         return 0;
@@ -756,7 +756,7 @@ int AppCatalog::install(const QList<QUrl>& files)
             ++skipped;
             continue;
         }
-        const quint64 id = m_actions.install(m_serial, path);
+        const quint64 id = m_actions.install(m_serial, path, root);
         if (id == 0) {
             ++skipped;
             continue;

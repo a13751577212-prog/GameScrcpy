@@ -58,6 +58,7 @@ struct InstallJob {
     quint64 id = 0;
     QString serial;
     std::filesystem::path apk;
+    bool root = false;
 };
 
 [[nodiscard]] bool validPackageName(const QString& package);
@@ -66,7 +67,7 @@ struct InstallJob {
 [[nodiscard]] bool actionAllowed(PackageAction action, bool system, bool enabled);
 [[nodiscard]] std::optional<std::string> packageCommand(PackageAction action, const QString& package);
 [[nodiscard]] std::string remoteApkPath(quint64 job);
-[[nodiscard]] std::string installCommand(std::string_view remote);
+[[nodiscard]] std::string installCommand(std::string_view remote, bool root);
 [[nodiscard]] std::string removeCommand(std::string_view remote);
 [[nodiscard]] PmResult parsePmResult(std::string_view out, std::string_view err);
 [[nodiscard]] PmResult judgeAction(PackageAction action, const adb::ShellResult& result);
@@ -91,7 +92,7 @@ public:
     ~AppActions() override;
 
     quint64 act(const QString& serial, PackageAction action, const QString& package);
-    quint64 install(const QString& serial, const QString& apkPath);
+    quint64 install(const QString& serial, const QString& apkPath, bool root = false);
     quint64 shell(const QString& serial, const QString& command);
     quint64 refuse(const QString& serial, const QString& apkPath, const QString& message);
     [[nodiscard]] bool idle() const noexcept { return m_workers.empty() && m_waiting.empty(); }
@@ -107,6 +108,7 @@ private:
         QString serial;
         bool install = false;
         bool shell = false;
+        bool root = false;
         PackageAction action = PackageAction::ForceStop;
         QString package;
         QString command;

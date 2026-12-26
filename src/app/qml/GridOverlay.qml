@@ -106,6 +106,13 @@ Item {
             apkDialog.open()
     }
 
+    function chooseApkRoot() {
+        if (overlay.requireSelection()) {
+            internal.apkRoot = true
+            apkDialog.open()
+        }
+    }
+
     function reportAdbProblem(problem: string) {
         if (problem === "selection")
             overlay.toast(qsTr("Select at least one phone in the grid first"), "triangle-alert")
@@ -125,14 +132,15 @@ Item {
         overlay.toast(qsTr("Running ADB command on %n phone(s)", "", operation.targets.length), "terminal")
     }
 
-    function startApkInstall(file) {
-        const operation = DeviceManager.gridAdbInstall(String(file))
+    function startApkInstall(file, root) {
+        const operation = DeviceManager.gridAdbInstall(String(file), root === true)
         if (operation.problem !== undefined) {
             overlay.reportAdbProblem(operation.problem)
             return
         }
         adbDialog.start(operation, true)
-        overlay.toast(qsTr("Installing APK on %n phone(s)", "", operation.targets.length), "package")
+        overlay.toast(root === true ? qsTr("Installing APK (root) on %n phone(s)", "", operation.targets.length)
+                                    : qsTr("Installing APK on %n phone(s)", "", operation.targets.length), "package")
     }
 
     function openSync(serial: string) {
@@ -253,6 +261,7 @@ Item {
         property string remarkSerial
         property bool networkWaiting: false
         property string networkName
+        property bool apkRoot: false
 
         function attachChrome() {
             if (chromeAttached || overlay.Window.window === null)
@@ -992,9 +1001,16 @@ Item {
 
         MenuItem {
             objectName: "gridAdbInstall"
-            iconName: "package"
+            iconName: "import"
             text: qsTr("Install APK…")
             onTriggered: overlay.chooseApk()
+        }
+
+        MenuItem {
+            objectName: "gridAdbInstallRoot"
+            iconName: "zap"
+            text: qsTr("Install APK as root…")
+            onTriggered: overlay.chooseApkRoot()
         }
 
         MenuItem {
@@ -1054,7 +1070,11 @@ Item {
         title: qsTr("Choose an APK to install on the checked phones")
         fileMode: FileDialog.OpenFile
         nameFilters: [qsTr("Android apps (*.apk)")]
-        onAccepted: overlay.startApkInstall(apkDialog.selectedFile)
+        onAccepted: {
+            overlay.startApkInstall(apkDialog.selectedFile, internal.apkRoot)
+            internal.apkRoot = false
+        }
+        onRejected: internal.apkRoot = false
     }
 
     SyncDialog {

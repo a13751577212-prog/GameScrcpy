@@ -47,7 +47,7 @@ public:
     struct Actions {
         std::function<QString(const QString& task, const QString& serial)> startTask;
         std::function<void(const QString& serial, const QString& package, const QString& label)> launchApp;
-        std::function<void(const QStringList& serials, const QString& apkPath)> installApk;
+        std::function<void(const QStringList& serials, const QString& apkPath, bool root)> installApk;
         std::function<void(const QStringList& serials, const QStringList& localPaths)> pushFiles;
     };
 
@@ -72,7 +72,7 @@ public:
     Q_INVOKABLE void clear();
     Q_INVOKABLE void startTask(const QString& id, const QString& name);
     Q_INVOKABLE void launchApp(const QString& package, const QString& label);
-    Q_INVOKABLE void installApk(const QUrl& file);
+    Q_INVOKABLE void installApk(const QUrl& file, bool root = false);
     Q_INVOKABLE void pushFiles(const QList<QUrl>& files);
     Q_INVOKABLE void clearFinished();
 

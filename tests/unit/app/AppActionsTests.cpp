@@ -265,7 +265,9 @@ TEST_CASE("package names are checked before they reach a shell command")
 TEST_CASE("an install goes through its own temporary file, which is removed afterwards")
 {
     CHECK(gs::app::remoteApkPath(7) == "/data/local/tmp/gs-install-7.apk");
-    CHECK(gs::app::installCommand(gs::app::remoteApkPath(7)) == "pm install -r -t /data/local/tmp/gs-install-7.apk");
+    CHECK(gs::app::installCommand(gs::app::remoteApkPath(7), false) == "pm install -r -t /data/local/tmp/gs-install-7.apk");
+    CHECK(gs::app::installCommand(gs::app::remoteApkPath(7), true) ==
+          "su -c 'pm install -r -t /data/local/tmp/gs-install-7.apk'");
     CHECK(gs::app::removeCommand(gs::app::remoteApkPath(7)) == "rm -f /data/local/tmp/gs-install-7.apk");
     CHECK(gs::app::remoteApkPath(8) != gs::app::remoteApkPath(7));
 }

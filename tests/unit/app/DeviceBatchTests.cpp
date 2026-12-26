@@ -42,7 +42,9 @@ struct Recorder {
                         launches.push_back({serial, package, label});
                     },
                 .installApk =
-                    [this](const QStringList& serials, const QString& path) { installs.emplace_back(serials, path); },
+                    [this](const QStringList& serials, const QString& path, bool) {
+                        installs.emplace_back(serials, path);
+                    },
                 .pushFiles =
                     [this](const QStringList& serials, const QStringList& paths) {
                         pushes.emplace_back(serials, paths);

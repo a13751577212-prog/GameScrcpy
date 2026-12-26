@@ -180,8 +180,13 @@ std::string remoteApkPath(quint64 job)
     return std::format("/data/local/tmp/gs-install-{}.apk", job);
 }
 
-std::string installCommand(std::string_view remote)
+std::string installCommand(std::string_view remote, bool root)
 {
+    if (root) {
+        // Root install: run `pm install` as root so Xiaomi's user-level
+        // install permission (USB install) and confirmation dialog are bypassed.
+        return std::format("su -c 'pm install -r -t {}'", remote);
+    }
     return std::format("pm install -r -t {}", remote);
 }
 
@@ -384,7 +389,7 @@ void runInstall(const PhoneAccess& phone, const InstallJob& job, const std::func
         return;
     }
     update(QStringLiteral("installing"), total, total, {});
-    const adb::AdbResult<adb::ShellResult> installed = phone.run(serial, installCommand(remote), stop);
+    const adb::AdbResult<adb::ShellResult> installed = phone.run(serial, installCommand(remote, job.root), stop);
     static_cast<void>(phone.run(serial, removeCommand(remote), stop));
     if (!installed) {
         update(QStringLiteral("failed"), total, total, AppActions::tr("The phone did not finish installing"));
@@ -428,12 +433,15 @@ quint64 AppActions::act(const QString& serial, PackageAction action, const QStri
     return enqueue({.serial = serial, .install = false, .action = action, .package = package});
 }
 
-quint64 AppActions::install(const QString& serial, const QString& apkPath)
+quint64 AppActions::install(const QString& serial, const QString& apkPath, bool root)
 {
     if (serial.isEmpty()) {
         return 0;
     }
-    return enqueue({.serial = serial, .install = true, .apk = std::filesystem::path(apkPath.toStdWString())});
+    return enqueue({.serial = serial,
+                    .install = true,
+                    .root = root,
+                    .apk = std::filesystem::path(apkPath.toStdWString())});
 }
 
 quint64 AppActions::shell(const QString& serial, const QString& command)
@@ -474,7 +482,7 @@ void AppActions::start(Job job)
             platform::setCurrentThreadName("gs-apps");
             if (job.install) {
                 runInstall(
-                    phone, {.id = job.id, .serial = job.serial, .apk = job.apk},
+                    phone, {.id = job.id, .serial = job.serial, .apk = job.apk, .root = job.root},
                     [this](const QVariantMap& update) {
                         QMetaObject::invokeMethod(this, [this, update] { installReported(update); },
                                                   Qt::QueuedConnection);

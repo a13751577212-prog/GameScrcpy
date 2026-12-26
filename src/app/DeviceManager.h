@@ -264,7 +264,7 @@ public:
     Q_INVOKABLE void pushFiles(const QStringList& serials, const QStringList& localPaths,
                                const QString& remoteDir = QStringLiteral("/sdcard/Download"));
     Q_INVOKABLE void dropOnMirror(const QString& serial, const QList<QUrl>& urls);
-    Q_INVOKABLE void installApk(const QStringList& serials, const QString& apkPath);
+    Q_INVOKABLE void installApk(const QStringList& serials, const QString& apkPath, bool root = false);
 
     Q_INVOKABLE void retryAdb();
     Q_INVOKABLE void connectDevice(const QString& serial);
@@ -354,7 +354,7 @@ public:
     Q_INVOKABLE void toggleGridFollow(const QString& serial);
     Q_INVOKABLE void setGridFollowAll(bool on);
     Q_INVOKABLE QVariantMap gridAdbShell(const QString& command);
-    Q_INVOKABLE QVariantMap gridAdbInstall(const QString& apkPath);
+    Q_INVOKABLE QVariantMap gridAdbInstall(const QString& apkPath, bool root = false);
     Q_INVOKABLE QVariantList gridAdbPresets() const;
     Q_INVOKABLE void setGridAdbPresets(const QVariantList& presets);
     Q_INVOKABLE void gridNavigation(const QString& serial, const QString& command);
@@ -743,7 +743,7 @@ private:
     void connectApps(const QString& serial, SessionController* controller);
     [[nodiscard]] AppActions& appActions();
     [[nodiscard]] QString adbRefusal(const QString& serial) const;
-    quint64 installOn(const QString& serial, const QString& apkPath);
+    quint64 installOn(const QString& serial, const QString& apkPath, bool root = false);
     quint64 startAppAction(const QString& serial, PackageAction action, const QString& package);
     void finishScreenshot(std::uint32_t requestId, const QImage& image);
     void openAppDisplay(const Row& phone, const QString& package, const QString& label);

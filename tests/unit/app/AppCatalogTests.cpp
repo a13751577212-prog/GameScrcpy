@@ -45,7 +45,7 @@ struct FakePhone {
                         return lastJob;
                     },
                 .install =
-                    [this](const QString&, const QString& apkPath) {
+                    [this](const QString&, const QString& apkPath, bool) {
                         installs.emplace_back(++lastJob, apkPath);
                         return lastJob;
                     }};
