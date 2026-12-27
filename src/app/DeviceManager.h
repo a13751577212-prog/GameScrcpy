@@ -354,8 +354,10 @@ public:
     Q_INVOKABLE void setGridMaster(const QString& serial);
     Q_INVOKABLE void toggleGridFollow(const QString& serial);
     Q_INVOKABLE void setGridFollowAll(bool on);
+    Q_INVOKABLE void invertGridFollow();
     Q_INVOKABLE QVariantMap gridAdbShell(const QString& command);
     Q_INVOKABLE QVariantMap gridAdbInstall(const QString& apkPath, bool root = false);
+    Q_INVOKABLE QVariantMap gridAdbPush(const QList<QUrl>& files);
     Q_INVOKABLE QVariantList gridAdbPresets() const;
     Q_INVOKABLE void setGridAdbPresets(const QVariantList& presets);
     bool rootInstallEnabled() const;
@@ -682,7 +684,23 @@ private:
         QString folder;
         bool catalog = false;
     };
+    struct GridPushFile {
+        qint64 transferId = 0;
+        QString name;
+        QString state = QStringLiteral("queued");
+        double done = 0;
+        double total = 0;
+        QString message;
+    };
+    struct GridPushTarget {
+        quint64 run = 0;
+        qint64 id = 0;
+        QString serial;
+        QString name;
+        std::vector<GridPushFile> files;
+    };
     [[nodiscard]] QVariantList gridAdbTargets() const;
+    void gridPushUpdated(const QVariantMap& job);
     Q_INVOKABLE quint64 extractApkToFolder(const QString& serial, const QString& package, const QString& name,
                                            const QString& folder);
     void gridApkPathArrived(const GridApkJob& job, const QString& remote);
@@ -926,6 +944,8 @@ private:
     quint64 m_lastGridAdbRun = 0;
     std::map<quint64, quint64> m_gridShellRuns;
     std::map<quint64, quint64> m_gridInstallRuns;
+    std::map<qint64, GridPushTarget> m_gridPushTargets; // row id (first transfer id) -> target
+    std::map<qint64, qint64> m_gridPushFiles;           // transfer id -> target row id
     quint64 m_lastGridApkRun = 0;
     std::map<quint64, GridApkJob> m_gridApkShells; // shell job id -> job
     std::map<qint64, GridApkJob> m_gridApkPulls;   // transfer id -> job

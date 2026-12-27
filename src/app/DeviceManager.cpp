@@ -532,6 +532,7 @@ DeviceManager::DeviceManager(adb::AdbClient adb, std::filesystem::path adbExecut
     m_transfers = std::make_unique<FileTransfers>(m_adb);
     connect(m_transfers.get(), &FileTransfers::updated, this, &DeviceManager::transferUpdated);
     connect(m_transfers.get(), &FileTransfers::updated, this, &DeviceManager::dropTransferUpdated);
+    connect(m_transfers.get(), &FileTransfers::updated, this, &DeviceManager::gridPushUpdated);
     connect(m_transfers.get(), &FileTransfers::updated, this, [this](const QVariantMap& job) {
         const qint64 transferId = job.value(QStringLiteral("id")).toLongLong();
         const auto found = m_gridApkPulls.find(transferId);
@@ -3505,6 +3506,22 @@ void DeviceManager::setGridFollowAll(bool on)
     applyFollowSelection();
 }
 
+void DeviceManager::invertGridFollow()
+{
+    if (m_grid == nullptr) {
+        return;
+    }
+    for (const QString& serial : m_grid->serials()) {
+        if (serial == m_gridMaster || m_grid->separate(serial)) {
+            continue;
+        }
+        if (!m_followOff.remove(serial)) {
+            m_followOff.insert(serial);
+        }
+    }
+    applyFollowSelection();
+}
+
 QVariantList DeviceManager::gridAdbTargets() const
 {
     QVariantList targets;
@@ -3577,6 +3594,117 @@ QVariantMap DeviceManager::gridAdbInstall(const QString& apkPath, bool root)
             {QStringLiteral("kind"), QStringLiteral("install")},
             {QStringLiteral("name"), file.fileName()},
             {QStringLiteral("targets"), targets}};
+}
+
+QVariantMap DeviceManager::gridAdbPush(const QList<QUrl>& files)
+{
+    QVariantList targets = gridAdbTargets();
+    if (targets.isEmpty()) {
+        return {{QStringLiteral("problem"), QStringLiteral("selection")}};
+    }
+    QStringList paths;
+    for (const QUrl& file : files) {
+        const QString local = file.isLocalFile() ? file.toLocalFile() : QString();
+        if (!local.isEmpty() && QFileInfo::exists(local)) {
+            paths.append(local);
+        }
+    }
+    if (paths.isEmpty()) {
+        return {{QStringLiteral("problem"), QStringLiteral("files")}};
+    }
+    const quint64 run = ++m_lastGridAdbRun;
+    for (qsizetype index = 0; index < targets.size(); ++index) {
+        QVariantMap target = targets[index].toMap();
+        const QString serial = target.value(QStringLiteral("serial")).toString();
+        GridPushTarget entry;
+        entry.run = run;
+        entry.serial = serial;
+        entry.name = target.value(QStringLiteral("name")).toString();
+        for (const QString& path : paths) {
+            const qint64 id = m_transfers->push(serial, path, QStringLiteral("/sdcard/Download"));
+            if (entry.id == 0) {
+                entry.id = id;
+            }
+            GridPushFile item;
+            item.transferId = id;
+            item.name = QFileInfo(path).fileName();
+            entry.files.push_back(std::move(item));
+        }
+        for (const GridPushFile& item : entry.files) {
+            m_gridPushFiles.emplace(item.transferId, entry.id);
+        }
+        target.insert(QStringLiteral("id"), entry.id);
+        targets[index] = target;
+        qInfo() << "grid adb upload" << run << "queued on" << serial << paths.size() << "file(s)";
+        m_gridPushTargets.emplace(entry.id, std::move(entry));
+    }
+    return {{QStringLiteral("run"), static_cast<qint64>(run)},
+            {QStringLiteral("kind"), QStringLiteral("push")},
+            {QStringLiteral("name"), QString::number(paths.size())},
+            {QStringLiteral("targets"), targets}};
+}
+
+void DeviceManager::gridPushUpdated(const QVariantMap& job)
+{
+    if (job.value(QStringLiteral("direction")).toString() != u"push") {
+        return;
+    }
+    const qint64 transferId = job.value(QStringLiteral("id")).toLongLong();
+    const auto mapping = m_gridPushFiles.find(transferId);
+    if (mapping == m_gridPushFiles.end()) {
+        return;
+    }
+    const auto target = m_gridPushTargets.find(mapping->second);
+    if (target == m_gridPushTargets.end()) {
+        m_gridPushFiles.erase(mapping);
+        return;
+    }
+    GridPushTarget& entry = target->second;
+    const auto file = std::find_if(entry.files.begin(), entry.files.end(),
+                                   [transferId](const GridPushFile& each) { return each.transferId == transferId; });
+    if (file == entry.files.end()) {
+        return;
+    }
+    file->state = job.value(QStringLiteral("state")).toString();
+    file->done = job.value(QStringLiteral("done")).toDouble();
+    file->total = job.value(QStringLiteral("total")).toDouble();
+    file->message = job.value(QStringLiteral("message")).toString();
+    double done = 0;
+    double total = 0;
+    bool finished = true;
+    bool running = false;
+    bool failed = false;
+    bool cancelled = false;
+    QString message;
+    for (const GridPushFile& each : entry.files) {
+        done += each.done;
+        total += each.total;
+        finished = finished && (each.state == u"done" || each.state == u"failed" || each.state == u"cancelled");
+        running = running || each.state == u"running";
+        failed = failed || each.state == u"failed";
+        cancelled = cancelled || each.state == u"cancelled";
+        if (each.state == u"failed" && message.isEmpty() && !each.message.isEmpty()) {
+            message = entry.files.size() > 1 ? each.name + QStringLiteral(": ") + each.message : each.message;
+        }
+    }
+    const QString state = finished ? (failed ? QStringLiteral("failed")
+                                             : cancelled ? QStringLiteral("cancelled") : QStringLiteral("done"))
+                                   : running ? QStringLiteral("running")
+                                             : QStringLiteral("queued");
+    emit gridAdbUpdated(static_cast<qint64>(entry.run),
+                        {{QStringLiteral("id"), entry.id},
+                         {QStringLiteral("serial"), entry.serial},
+                         {QStringLiteral("name"), entry.name},
+                         {QStringLiteral("state"), state},
+                         {QStringLiteral("done"), done},
+                         {QStringLiteral("total"), total},
+                         {QStringLiteral("message"), message}});
+    if (finished) {
+        for (const GridPushFile& each : entry.files) {
+            m_gridPushFiles.erase(each.transferId);
+        }
+        m_gridPushTargets.erase(target);
+    }
 }
 
 namespace {

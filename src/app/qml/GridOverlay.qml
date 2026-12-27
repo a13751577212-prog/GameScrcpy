@@ -106,11 +106,18 @@ Item {
             apkDialog.open()
     }
 
+    function chooseUpload() {
+        if (overlay.requireSelection())
+            uploadDialog.open()
+    }
+
     function reportAdbProblem(problem: string) {
         if (problem === "selection")
             overlay.toast(qsTr("Select at least one phone in the grid first"), "triangle-alert")
         else if (problem === "command")
             overlay.toast(qsTr("Enter an adb shell command"), "triangle-alert")
+        else if (problem === "files")
+            overlay.toast(qsTr("Choose at least one local file"), "triangle-alert")
         else
             overlay.toast(qsTr("Choose a local APK file"), "triangle-alert")
     }
@@ -134,6 +141,16 @@ Item {
         adbDialog.start(operation, true)
         overlay.toast(root === true ? qsTr("Installing APK (root) on %n phone(s)", "", operation.targets.length)
                                     : qsTr("Installing APK on %n phone(s)", "", operation.targets.length), "package")
+    }
+
+    function startFileUpload(files) {
+        const operation = DeviceManager.gridAdbPush(files)
+        if (operation.problem !== undefined) {
+            overlay.reportAdbProblem(operation.problem)
+            return
+        }
+        adbDialog.start(operation, true)
+        overlay.toast(qsTr("Uploading files to %n phone(s)", "", operation.targets.length), "share")
     }
 
     function openSync(serial: string) {
@@ -261,7 +278,7 @@ Item {
             chrome.window = overlay.Window.window
             chromeAttached = chrome.attach()
             if (chromeAttached) {
-                for (const control of [retryButton, actions, adbButton])
+                for (const control of [retryButton, installButton, uploadButton, actions, adbButton])
                     chrome.setHitTestVisible(control, true)
             }
         }
@@ -426,6 +443,36 @@ Item {
             }
         }
 
+        Button {
+            id: installButton
+
+            objectName: "gridInstall"
+            anchors.left: retryButton.right
+            anchors.leftMargin: Theme.space.sm
+            anchors.verticalCenter: parent.verticalCenter
+            small: true
+            tone: "ghost"
+            iconName: "import"
+            text: ""
+            toolTip: qsTr("Install APK…")
+            onClicked: overlay.chooseApk()
+        }
+
+        Button {
+            id: uploadButton
+
+            objectName: "gridUpload"
+            anchors.left: installButton.right
+            anchors.leftMargin: Theme.space.sm
+            anchors.verticalCenter: parent.verticalCenter
+            small: true
+            tone: "ghost"
+            iconName: "share"
+            text: ""
+            toolTip: qsTr("Upload files…")
+            onClicked: overlay.chooseUpload()
+        }
+
         Row {
             id: captions
 
@@ -492,6 +539,18 @@ Item {
                 anchors.verticalCenter: parent.verticalCenter
                 text: qsTr("Select all")
                 onClicked: DeviceManager.setGridFollowAll(checked)
+            }
+
+            Button {
+                id: invertSelect
+
+                objectName: "gridInvertSelect"
+                anchors.verticalCenter: parent.verticalCenter
+                tone: "ghost"
+                small: true
+                text: qsTr("Invert selection")
+                enabled: overlay.cells.some(entry => entry.master !== true && entry.separate !== true)
+                onClicked: DeviceManager.invertGridFollow()
             }
 
             Button {
@@ -992,13 +1051,6 @@ Item {
         dim: false
 
         MenuItem {
-            objectName: "gridAdbInstall"
-            iconName: "import"
-            text: qsTr("Install APK…")
-            onTriggered: overlay.chooseApk()
-        }
-
-        MenuItem {
             objectName: "gridAdbCommand"
             iconName: "terminal"
             text: qsTr("Run ADB command…")
@@ -1024,7 +1076,7 @@ Item {
                 onTriggered: overlay.startAdbShell(modelData.command)
             }
 
-            onObjectAdded: (index, object) => adbMenu.insertItem(index + 2, object as Item)
+            onObjectAdded: (index, object) => adbMenu.insertItem(index + 1, object as Item)
             onObjectRemoved: (index, object) => adbMenu.removeItem(object as Item)
         }
 
@@ -1056,6 +1108,14 @@ Item {
         fileMode: FileDialog.OpenFile
         nameFilters: [qsTr("Android apps (*.apk)")]
         onAccepted: overlay.startApkInstall(apkDialog.selectedFile, DeviceManager.rootInstallEnabled)
+    }
+
+    FileDialog {
+        id: uploadDialog
+
+        title: qsTr("Choose files to upload to the Download folder of the checked phones")
+        fileMode: FileDialog.OpenFiles
+        onAccepted: overlay.startFileUpload(uploadDialog.selectedFiles)
     }
 
     SyncDialog {

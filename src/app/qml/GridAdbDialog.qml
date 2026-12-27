@@ -32,7 +32,7 @@ Dialog {
     function start(operation, background) {
         dialog.activeRun = operation.run
         dialog.page = operation.kind
-        dialog.subject = operation.kind === "install" ? operation.name : operation.command
+        dialog.subject = operation.kind === "install" || operation.kind === "push" ? operation.name : operation.command
         const next = []
         for (const target of operation.targets) {
             next.push({id: target.id,
@@ -74,6 +74,9 @@ Dialog {
         if (dialog.page === "install") {
             dialog.batchCompleted(qsTr("APK installation finished: %1 succeeded, %2 failed").arg(total - failed).arg(failed),
                              failed > 0 ? "triangle-alert" : "check")
+        } else if (dialog.page === "push") {
+            dialog.batchCompleted(qsTr("File upload finished: %1 succeeded, %2 failed").arg(total - failed).arg(failed),
+                             failed > 0 ? "triangle-alert" : "check")
         } else {
             dialog.batchCompleted(qsTr("ADB command finished: %1 succeeded, %2 failed").arg(total - failed).arg(failed),
                              failed > 0 ? "triangle-alert" : "check")
@@ -89,10 +92,15 @@ Dialog {
         }
         if (entry.state === "installing")
             return qsTr("Installing…")
+        if (entry.state === "running" && dialog.page === "push") {
+            const percent = entry.total > 0 ? Math.round(100 * entry.done / entry.total) : 0
+            return qsTr("Uploading %1%").arg(percent)
+        }
         if (entry.state === "done")
-            return dialog.page === "install" ? qsTr("Installed") : qsTr("Exit code %1").arg(entry.exitCode)
+            return dialog.page === "install" ? qsTr("Installed")
+                 : dialog.page === "push" ? qsTr("Uploaded") : qsTr("Exit code %1").arg(entry.exitCode)
         if (entry.state === "failed") {
-            if (dialog.page === "install")
+            if (dialog.page === "install" || dialog.page === "push")
                 return entry.message !== "" ? entry.message : qsTr("Failed")
             return entry.exitCode >= 0 ? qsTr("Exit code %1").arg(entry.exitCode) : qsTr("Connection failed")
         }
@@ -117,6 +125,7 @@ Dialog {
     objectName: "gridAdbDialog"
     title: dialog.editing ? qsTr("Run ADB shell command")
          : dialog.page === "install" ? qsTr("Install %1").arg(dialog.subject)
+         : dialog.page === "push" ? qsTr("Upload %1 file(s)").arg(dialog.subject)
                                      : qsTr("ADB shell: %1").arg(dialog.subject)
     implicitWidth: Theme.size.dialogWidth + Theme.space.x6l
 

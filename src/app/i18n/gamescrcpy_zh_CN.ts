@@ -7563,6 +7563,10 @@
         <translation>全不选</translation>
     </message>
     <message>
+        <source>Invert selection</source>
+        <translation>反选</translation>
+    </message>
+    <message>
         <source>Number or name</source>
         <translation>序号或备注</translation>
     </message>
@@ -7761,6 +7765,24 @@
         <translation>安装 APK…</translation>
     </message>
     <message>
+        <source>Upload files…</source>
+        <translation>上传文件…</translation>
+    </message>
+    <message>
+        <source>Choose at least one local file</source>
+        <translation>请选择至少一个本地文件</translation>
+    </message>
+    <message numerus="yes">
+        <source>Uploading files to %n phone(s)</source>
+        <translation>
+            <numerusform>正在向 %n 台设备上传文件</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Choose files to upload to the Download folder of the checked phones</source>
+        <translation>选择要上传到已勾选设备“下载”文件夹的文件</translation>
+    </message>
+    <message>
         <source>Install as root</source>
         <translation>以 Root 安装</translation>
     </message>
@@ -7874,6 +7896,22 @@
     <message>
         <source>APK installation finished: %1 succeeded, %2 failed</source>
         <translation>APK 安装完成：成功 %1 台，失败 %2 台</translation>
+    </message>
+    <message>
+        <source>File upload finished: %1 succeeded, %2 failed</source>
+        <translation>文件上传完成：成功 %1 台，失败 %2 台</translation>
+    </message>
+    <message>
+        <source>Uploading %1%</source>
+        <translation>正在上传 %1%</translation>
+    </message>
+    <message>
+        <source>Uploaded</source>
+        <translation>已上传</translation>
+    </message>
+    <message>
+        <source>Upload %1 file(s)</source>
+        <translation>上传 %1 个文件</translation>
     </message>
     <message>
         <source>ADB command finished: %1 succeeded, %2 failed</source>
