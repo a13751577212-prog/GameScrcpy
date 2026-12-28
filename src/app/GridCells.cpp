@@ -58,11 +58,11 @@ QStringList GridCells::serials() const
     return list;
 }
 
-QStringList GridCells::checkedSerials(const QString& master) const
+QStringList GridCells::checkedSerials() const
 {
     QStringList list;
     for (const Cell& cell : m_cells) {
-        if (cell.checked && !cell.separate && cell.serial != master) {
+        if (cell.checked && !cell.separate) {
             list.append(cell.serial);
         }
     }

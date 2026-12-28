@@ -3498,9 +3498,7 @@ void DeviceManager::setGridFollowAll(bool on)
     m_followOff.clear();
     if (!on) {
         for (const Row& row : m_rows) {
-            if (row.serial != m_gridMaster) {
-                m_followOff.insert(row.serial);
-            }
+            m_followOff.insert(row.serial);
         }
     }
     applyFollowSelection();
@@ -3512,7 +3510,7 @@ void DeviceManager::invertGridFollow()
         return;
     }
     for (const QString& serial : m_grid->serials()) {
-        if (serial == m_gridMaster || m_grid->separate(serial)) {
+        if (m_grid->separate(serial)) {
             continue;
         }
         if (!m_followOff.remove(serial)) {

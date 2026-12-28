@@ -31,7 +31,7 @@ Item {
         let total = 0
         let checked = 0
         for (const entry of overlay.cells) {
-            if (entry.master === true || entry.separate === true)
+            if (entry.separate === true)
                 continue
             total++
             if (entry.checked === true)
@@ -66,7 +66,7 @@ Item {
     }
 
     function checkedCells(): var {
-        return overlay.cells.filter(entry => entry.checked === true && entry.master !== true && entry.separate !== true)
+        return overlay.cells.filter(entry => entry.checked === true && entry.separate !== true)
     }
 
     function requireSelection(): bool {
@@ -549,7 +549,7 @@ Item {
                 tone: "ghost"
                 small: true
                 text: qsTr("Invert selection")
-                enabled: overlay.cells.some(entry => entry.master !== true && entry.separate !== true)
+                enabled: overlay.cells.some(entry => entry.separate !== true)
                 onClicked: DeviceManager.invertGridFollow()
             }
 
@@ -621,7 +621,8 @@ Item {
             readonly property bool chosen: entry.master === true
             readonly property bool away: entry.separate === true
             readonly property real rate: entry.rate ?? -1
-            readonly property bool following: !chosen && !away && entry.checked === true
+            readonly property bool selected: !away && entry.checked === true
+            readonly property bool following: !chosen && selected
             readonly property bool narrow: width < 300
             readonly property bool cramped: width < 180
             // A narrow cell cannot hold the dot, the name and six buttons at their usual size, and
@@ -657,8 +658,11 @@ Item {
             Rectangle {
                 id: gridFrame
 
-                readonly property color edge: cell.chosen ? Theme.colors.accent
-                                           : cell.following ? Theme.colors.info : Theme.colors.strokeStrong
+                // Selection is the blue line for every phone, the master included; the orange halo
+                // marks the master on its own so the two states can show at the same time.
+                readonly property color line: cell.selected ? Theme.colors.info : Theme.colors.strokeStrong
+                readonly property color halo: cell.chosen ? Theme.colors.accent
+                                            : cell.selected ? Theme.colors.info : "transparent"
                 objectName: "gridFrame"
                 anchors.fill: parent
                 radius: Theme.radius.lg
@@ -688,8 +692,8 @@ Item {
                 radius: Theme.radius.xs
                 color: "transparent"
                 border.width: Theme.size.edgeLine * 2 + Theme.size.stroke
-                border.color: gridFrame.edge
-                opacity: 0.18
+                border.color: gridFrame.halo
+                opacity: cell.chosen ? 0.32 : 0.18
             }
 
             Rectangle {
@@ -701,7 +705,7 @@ Item {
                 radius: Theme.radius.xs
                 color: "transparent"
                 border.width: Theme.size.edgeLine
-                border.color: gridFrame.edge
+                border.color: gridFrame.line
             }
 
             Item {
@@ -817,8 +821,9 @@ Item {
 
                         Tooltip {
                             y: -Theme.size.tooltip
-                            text: cell.following ? qsTr("Stop following the master")
-                                                 : qsTr("Follow the master")
+                            text: cell.chosen ? (cell.selected ? qsTr("Uncheck the master") : qsTr("Check the master"))
+                                              : cell.following ? qsTr("Stop following the master")
+                                                               : qsTr("Follow the master")
                             visible: midClick.containsMouse && !midClick.pressed
                         }
                     }

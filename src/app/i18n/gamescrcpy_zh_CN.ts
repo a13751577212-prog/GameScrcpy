@@ -7663,6 +7663,14 @@
         <translation>跟随主控</translation>
     </message>
     <message>
+        <source>Uncheck the master</source>
+        <translation>取消勾选主控</translation>
+    </message>
+    <message>
+        <source>Check the master</source>
+        <translation>勾选主控</translation>
+    </message>
+    <message>
         <source>Settings</source>
         <translation>设置</translation>
     </message>
