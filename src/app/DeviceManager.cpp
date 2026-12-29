@@ -2925,6 +2925,11 @@ void DeviceManager::sessionChanged(const QString& serial, const session::Session
         row.stats.clear();
         row.thumbnail = {};
     }
+    if (streaming && !wasStreaming && !m_gridMaster.isEmpty()) {
+        // A phone that comes back after a drop (sleep, Wi-Fi) must rejoin the master's
+        // sync on its own, without toggling the master off and on.
+        QMetaObject::invokeMethod(this, [this] { applyFollowSelection(); }, Qt::QueuedConnection);
+    }
     if (!active(state.phase)) {
         row.companionHeld = false;
         row.companionRetried = false;
@@ -6901,9 +6906,17 @@ void DeviceManager::refreshSync()
     if (m_input == nullptr || m_batch == nullptr) {
         return;
     }
+    // Phones that are only away for a moment (a session that failed, is reconnecting, or
+    // is starting again after the computer woke up) stay in their sync group: only a
+    // phone that stopped mirroring for good leaves it.
     QStringList present;
     for (const Row& row : m_rows) {
-        if (syncable(row)) {
+        const auto phase = row.session.phase;
+        const bool away = phase == session::SessionPhase::Deploying || phase == session::SessionPhase::Launching ||
+                          phase == session::SessionPhase::Connecting ||
+                          phase == session::SessionPhase::Handshaking ||
+                          phase == session::SessionPhase::Reconnecting || phase == session::SessionPhase::Failed;
+        if (syncable(row) || away) {
             present.append(row.serial);
         }
     }
@@ -7677,7 +7690,19 @@ void DeviceManager::releaseInput(const QString& serial)
         Row& row = m_rows[static_cast<std::size_t>(index)];
         row.logic.reset();
         if (m_input != nullptr) {
-            m_input->forget(channelOf(row));
+            const std::shared_ptr<ControlChannel> channel = channelOf(row);
+            m_input->forget(channel);
+            // The input host dropped this channel's lane: forget what was pushed for it so
+            // the next refreshSync() registers the sync lanes again.
+            if (channel != nullptr) {
+                std::erase_if(m_pushedSync, [&channel](const auto& entry) {
+                    const PushedSync& pushed = entry.second;
+                    return pushed.channel == channel ||
+                           std::ranges::any_of(pushed.followers, [&channel](const auto& follower) {
+                               return follower.first == channel;
+                           });
+                });
+            }
         }
     }
     if (m_input == nullptr || serial != m_input->target()) {

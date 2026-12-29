@@ -674,7 +674,7 @@ struct RecentConnection {
 };
 
 struct Wireless {
-    static constexpr std::size_t kMaxRecent = 8;
+    static constexpr std::size_t kMaxRecent = 20;
     static constexpr std::size_t kMaxAddressLength = 128;
 
     bool collapsed = false;

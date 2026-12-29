@@ -343,10 +343,11 @@ TEST_CASE("the settings that ADR-0036 removed are not declared (UI-018)")
     }
 }
 
-TEST_CASE("remembering a connection keeps its name and only the latest eight")
+TEST_CASE("remembering a connection keeps its name and only the latest ones")
 {
     Wireless wireless;
-    for (int i = 0; i < 9; ++i) {
+    const int most = static_cast<int>(Wireless::kMaxRecent);
+    for (int i = 0; i <= most; ++i) {
         rememberConnection(wireless, "10.0.0." + std::to_string(i) + ":5555", 1000 + i);
     }
     CHECK(wireless.recent.size() == Wireless::kMaxRecent);
@@ -356,7 +357,7 @@ TEST_CASE("remembering a connection keeps its name and only the latest eight")
     rememberConnection(wireless, "10.0.0.1:5555", 2000);
     CHECK(wireless.recent.at("10.0.0.1:5555").lastUsed == 2000);
     CHECK(wireless.recent.at("10.0.0.1:5555").name == "Pad Air");
-    rememberConnection(wireless, "10.0.0.9:5555", 2001);
+    rememberConnection(wireless, "10.0.0." + std::to_string(most + 1) + ":5555", 2001);
     CHECK(wireless.recent.contains("10.0.0.1:5555"));
     CHECK_FALSE(wireless.recent.contains("10.0.0.2:5555"));
 

@@ -140,7 +140,7 @@ Item {
         }
         adbDialog.start(operation, true)
         overlay.toast(root === true ? qsTr("Installing APK (root) on %n phone(s)", "", operation.targets.length)
-                                    : qsTr("Installing APK on %n phone(s)", "", operation.targets.length), "package")
+                                    : qsTr("Installing APK on %n phone(s)", "", operation.targets.length), "import")
     }
 
     function startFileUpload(files) {
