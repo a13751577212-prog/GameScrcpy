@@ -11296,6 +11296,10 @@
         <source>Copied. Paste it into your AI app&apos;s skills.</source>
         <translation>已复制。把它粘贴到你的 AI 工具的技能里。</translation>
     </message>
+    <message>
+        <source>Another program is using the clipboard. Try again in a moment.</source>
+        <translation>另一个程序正在占用剪贴板，请稍后再试。</translation>
+    </message>
 </context>
 <context>
     <name>MirrorOverlay</name>
@@ -21869,6 +21873,10 @@
             <numerusform>%n 个应用失败。%1：%2</numerusform>
         </translation>
     </message>
+    <message>
+        <source>Another program is using the clipboard. Try again in a moment.</source>
+        <translation>另一个程序正在占用剪贴板，请稍后再试。</translation>
+    </message>
 </context>
 <context>
     <name>gs::app::ComponentLibrary</name>
@@ -24130,6 +24138,10 @@
     <message>
         <source>Restart the logic on %1</source>
         <translation>在 %1 上重新运行逻辑</translation>
+    </message>
+    <message>
+        <source>Another program is using the clipboard. Try again in a moment.</source>
+        <translation>另一个程序正在占用剪贴板，请稍后再试。</translation>
     </message>
 </context>
 <context>

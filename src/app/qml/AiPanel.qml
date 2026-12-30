@@ -382,11 +382,7 @@ Rectangle {
                                 tone: "ghost"
                                 iconName: "copy"
                                 text: qsTr("Copy")
-                                onClicked: {
-                                    codeText.selectAll()
-                                    codeText.copy()
-                                    codeText.deselect()
-                                }
+                                onClicked: ClipboardSync.copyLocal(codeText.text)
                             }
 
                             TextEdit {

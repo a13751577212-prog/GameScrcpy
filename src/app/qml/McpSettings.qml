@@ -9,6 +9,7 @@ SettingCard {
     id: card
 
     property bool copied: false
+    property bool copyBlocked: false
     property string skillNote: ""
 
     title: qsTr("AI clients")
@@ -136,14 +137,18 @@ SettingCard {
         title: qsTr("Configuration for AI clients")
         description: qsTr("Copies what an AI client, such as Claude Desktop or Cursor, needs to start GameScrcpy's MCP "
                           + "server. Paste it into the client's MCP settings.")
-        note: card.copied ? qsTr("Copied. Paste it into the AI client's MCP settings.") : ""
+        note: card.copied ? qsTr("Copied. Paste it into the AI client's MCP settings.")
+              : card.copyBlocked ? qsTr("Another program is using the clipboard. Try again in a moment.") : ""
 
         Button {
             objectName: "mcpCopy"
             small: true
             iconName: "copy"
             text: qsTr("Copy configuration")
-            onClicked: card.copied = McpServer.copyConfiguration()
+            onClicked: {
+                card.copied = McpServer.copyConfiguration()
+                card.copyBlocked = !card.copied
+            }
         }
     }
 
@@ -175,7 +180,8 @@ SettingCard {
                 iconName: "copy"
                 text: qsTr("Copy")
                 onClicked: card.skillNote = McpServer.copySkill()
-                                             ? qsTr("Copied. Paste it into your AI app's skills.") : ""
+                                             ? qsTr("Copied. Paste it into your AI app's skills.")
+                                             : qsTr("Another program is using the clipboard. Try again in a moment.")
             }
         }
     }

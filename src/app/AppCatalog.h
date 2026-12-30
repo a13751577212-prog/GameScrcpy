@@ -189,7 +189,7 @@ public:
     Q_INVOKABLE void close();
     Q_INVOKABLE void reload();
     Q_INVOKABLE void launch(const QString& package, bool independent);
-    Q_INVOKABLE void copyPackage(const QString& package) const;
+    Q_INVOKABLE void copyPackage(const QString& package);
     Q_INVOKABLE void toggleChecked(const QString& package);
     Q_INVOKABLE void checkAll();
     Q_INVOKABLE void clearChecked();

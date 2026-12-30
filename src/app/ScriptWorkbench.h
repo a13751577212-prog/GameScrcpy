@@ -295,7 +295,7 @@ public:
     Q_INVOKABLE int openLogicEntry();
     Q_INVOKABLE QVariantMap snippetFor(const QString& id) const;
     Q_INVOKABLE void highlight(QQuickTextDocument* document) const;
-    Q_INVOKABLE void copyText(const QString& text) const;
+    Q_INVOKABLE void copyText(const QString& text);
     Q_INVOKABLE QString clipboardText() const;
     Q_INVOKABLE void run();
     Q_INVOKABLE void debug(bool on);

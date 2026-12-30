@@ -1,6 +1,7 @@
 #include "ScriptWorkbench.h"
 
 #include "AppSettings.h"
+#include "ClipboardSync.h"
 #include "DeviceManager.h"
 #include "InputReadGrants.h"
 #include "LogicReferences.h"
@@ -12,7 +13,6 @@
 #include <gs/platform/AtomicFile.h>
 
 #include <QByteArrayView>
-#include <QClipboard>
 #include <QCoreApplication>
 #include <QDateTime>
 #include <QDesktopServices>
@@ -20,7 +20,6 @@
 #include <QDirIterator>
 #include <QFile>
 #include <QFileInfo>
-#include <QGuiApplication>
 #include <QJSEngine>
 #include <QJsonArray>
 #include <QJsonDocument>
@@ -1179,17 +1178,16 @@ void ScriptWorkbench::highlight(QQuickTextDocument* document) const
     highlighter->setColors(m_colors);
 }
 
-void ScriptWorkbench::copyText(const QString& text) const
+void ScriptWorkbench::copyText(const QString& text)
 {
-    if (QClipboard* clipboard = QGuiApplication::clipboard(); clipboard != nullptr) {
-        clipboard->setText(text);
+    if (!text.isEmpty() && !ClipboardSync::instance().copyLocal(text)) {
+        emit notify(tr("Another program is using the clipboard. Try again in a moment."), QStringLiteral("warn"));
     }
 }
 
 QString ScriptWorkbench::clipboardText() const
 {
-    const QClipboard* clipboard = QGuiApplication::clipboard();
-    return clipboard != nullptr ? clipboard->text() : QString();
+    return ClipboardSync::instance().readLocal();
 }
 
 void ScriptWorkbench::run()

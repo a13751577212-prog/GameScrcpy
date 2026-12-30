@@ -1,9 +1,9 @@
 #include "AppCatalog.h"
 
-#include <QClipboard>
+#include "ClipboardSync.h"
+
 #include <QCollator>
 #include <QFileInfo>
-#include <QGuiApplication>
 #include <QJSEngine>
 #include <QSaveFile>
 #include <QUrl>
@@ -447,10 +447,13 @@ void AppCatalog::launch(const QString& package, bool independent)
     m_source.launch(m_serial, package, app->label, independent);
 }
 
-void AppCatalog::copyPackage(const QString& package) const
+void AppCatalog::copyPackage(const QString& package)
 {
-    if (QClipboard* clipboard = QGuiApplication::clipboard(); clipboard != nullptr && !package.isEmpty()) {
-        clipboard->setText(package);
+    if (package.isEmpty()) {
+        return;
+    }
+    if (!ClipboardSync::instance().copyLocal(package)) {
+        emit reported(tr("Another program is using the clipboard. Try again in a moment."), QStringLiteral("warn"));
     }
 }
 

@@ -3,7 +3,9 @@
 #include "SessionController.h"
 
 #include <QClipboard>
+#include <QCoreApplication>
 #include <QGuiApplication>
+#include <QQmlEngine>
 #include <QtLogging>
 
 #include <chrono>
@@ -21,11 +23,17 @@ constexpr int kSettleMs = 200; // a copy fills the clipboard in a few steps; let
 constexpr int kRetryMs = 300;
 constexpr int kMostWaits = 8;
 constexpr qint64 kBusyNoteMs = 30'000;
+constexpr qint64 kLocalHoldMs = 2'000; // a copy the application made itself is not handed to the phones
 
 qint64 monotonicMs() noexcept
 {
     return std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now().time_since_epoch())
         .count();
+}
+
+bool haveClipboard() noexcept
+{
+    return qobject_cast<QGuiApplication*>(QCoreApplication::instance()) != nullptr;
 }
 
 // True when the clipboard can be opened right now. Opening it never waits: it
@@ -53,12 +61,48 @@ ClipboardSync& ClipboardSync::instance()
     return *sync;
 }
 
+ClipboardSync* ClipboardSync::create(QQmlEngine*, QJSEngine*)
+{
+    ClipboardSync* sync = &instance();
+    QJSEngine::setObjectOwnership(sync, QJSEngine::CppOwnership);
+    return sync;
+}
+
 ClipboardSync::ClipboardSync()
 {
     m_timer.setSingleShot(true); // source-rule-allow R9: a debounce; the clipboard is read after a copy settles and tried again while another program holds it
     m_timer.setInterval(kSettleMs);
     connect(&m_timer, &QTimer::timeout, this, &ClipboardSync::step);
-    connect(QGuiApplication::clipboard(), &QClipboard::dataChanged, this, &ClipboardSync::computerChanged);
+    if (haveClipboard()) {
+        connect(QGuiApplication::clipboard(), &QClipboard::dataChanged, this, &ClipboardSync::computerChanged);
+    }
+}
+
+bool ClipboardSync::copyLocal(const QString& text)
+{
+    if (text.isEmpty() || !haveClipboard() || !clipboardFree()) {
+        return false;
+    }
+    // Remember the text so its echo on dataChanged stays off the phones.
+    m_localText = text;
+    m_localAt = monotonicMs();
+    QGuiApplication::clipboard()->setText(text);
+    return true;
+}
+
+QString ClipboardSync::readLocal() const
+{
+    if (!haveClipboard() || !clipboardFree()) {
+        return {};
+    }
+    return QGuiApplication::clipboard()->text();
+}
+
+bool ClipboardSync::ownCopy(const QString& text)
+{
+    // Kept for the whole hold window: a single write can be announced more
+    // than once, and none of its announces should reach the phones.
+    return !m_localText.isEmpty() && text == m_localText && monotonicMs() - m_localAt <= kLocalHoldMs;
 }
 
 void ClipboardSync::add(SessionController* controller)
@@ -95,6 +139,7 @@ void ClipboardSync::phoneCopied(const QString& text)
     if (m_sessions.isEmpty() || text.isEmpty()) {
         return;
     }
+    m_localText.clear();
     m_phoneText = text;
     m_phonePending = true;
     m_waits = 0;
@@ -131,7 +176,7 @@ void ClipboardSync::step()
     if (m_readPending) {
         m_readPending = false;
         const QString text = QGuiApplication::clipboard()->text();
-        if (!text.isEmpty()) {
+        if (!text.isEmpty() && !ownCopy(text)) {
             fanOut(text);
         }
     }

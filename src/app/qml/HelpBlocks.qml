@@ -7,6 +7,7 @@ import QtQuick.Templates as T
 import GameScrcpy.Theme
 import GameScrcpy.Controls
 import GameScrcpy.Icons
+import GameScrcpy.App
 
 Column {
     id: blocks
@@ -44,20 +45,6 @@ Column {
 
     function find(anchor: string): Item {
         return blocks.targets[anchor] ?? null
-    }
-
-    function copy(text: string) {
-        clipboard.text = text
-        clipboard.selectAll()
-        clipboard.copy()
-        clipboard.deselect()
-    }
-
-    TextEdit {
-        id: clipboard
-
-        visible: false
-        textFormat: TextEdit.PlainText
     }
 
     component Heading: Item {
@@ -763,8 +750,6 @@ Column {
         required property var modelData
         property bool copied: false
 
-        signal copyRequested(string text)
-
         implicitHeight: Theme.space.md + Theme.space.xxs + codeBox.height
 
         Rectangle {
@@ -818,10 +803,7 @@ Column {
                     tone: "ghost"
                     iconName: code.copied ? "check" : "copy"
                     text: code.copied ? qsTr("Copied") : qsTr("Copy")
-                    onClicked: {
-                        code.copyRequested(code.modelData.text ?? "")
-                        code.copied = true
-                    }
+                    onClicked: code.copied = ClipboardSync.copyLocal(code.modelData.text ?? "")
                     onHoveredChanged: {
                         if (!hovered)
                             code.copied = false
@@ -1075,7 +1057,6 @@ Column {
         readonly property var shown: tabsBlock.tabs[Math.min(tabsBlock.current, tabsBlock.tabs.length - 1)] ?? ({})
 
         signal linkActivated(string link)
-        signal copyRequested(string text)
 
         function select(anchor: string) {
             const at = tabsBlock.tabs.findIndex(tab => tab.anchor === anchor)
@@ -1173,7 +1154,6 @@ Column {
 
                         Code {
                             width: tabBody.width
-                            onCopyRequested: text => tabsBlock.copyRequested(text)
                         }
                     }
                     DelegateChoice {
@@ -1210,7 +1190,6 @@ Column {
         }
 
         signal linkActivated(string link)
-        signal copyRequested(string text)
 
         objectName: "helpFunction"
         implicitHeight: Theme.space.lg + fnCard.height
@@ -1537,7 +1516,6 @@ Column {
                         visible: (fn.modelData.example ?? "") !== ""
                         modelData: ({ kind: "code", language: "ts", title: qsTr("Example"), text: fn.modelData.example ?? "",
                                       html: fn.modelData.exampleHtml ?? "" })
-                        onCopyRequested: text => fn.copyRequested(text)
                     }
                 }
             }
@@ -1631,7 +1609,6 @@ Column {
 
                 Code {
                     width: blocks.width
-                    onCopyRequested: text => blocks.copy(text)
                 }
             }
             DelegateChoice {
@@ -1665,7 +1642,6 @@ Column {
 
                     width: blocks.width
                     onLinkActivated: link => blocks.linkActivated(link)
-                    onCopyRequested: text => blocks.copy(text)
                     Component.onCompleted: blocks.registerTabs(tabsBlock.tabs, tabsBlock)
                 }
             }
@@ -1677,7 +1653,6 @@ Column {
 
                     width: blocks.width
                     onLinkActivated: link => blocks.linkActivated(link)
-                    onCopyRequested: text => blocks.copy(text)
                     Component.onCompleted: blocks.register(functionBlock.modelData.anchor ?? "", functionBlock)
                     Component.onDestruction: blocks.forget(functionBlock.modelData.anchor ?? "", functionBlock)
                 }

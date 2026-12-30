@@ -2,6 +2,7 @@
 
 #include "AppInfo.h"
 #include "AppSettings.h"
+#include "ClipboardSync.h"
 #include "CrashReport.h"
 #include "ExtensionHost.h"
 
@@ -11,7 +12,6 @@
 
 #include <QAbstractItemModel>
 #include <QByteArray>
-#include <QClipboard>
 #include <QCoreApplication>
 #include <QDate>
 #include <QDateTime>
@@ -1041,10 +1041,8 @@ diagnostics::Secrets DiagnosticsBundle::secrets() const
         known.serials.push_back(connection.toMap().value(QStringLiteral("address")).toString().toStdString());
     }
     if (qobject_cast<QGuiApplication*>(QCoreApplication::instance()) != nullptr) {
-        if (const QClipboard* clipboard = QGuiApplication::clipboard()) {
-            if (const QString text = clipboard->text(); !text.isEmpty()) {
-                known.clipboard.push_back(text.toStdString());
-            }
+        if (const QString text = ClipboardSync::instance().readLocal(); !text.isEmpty()) {
+            known.clipboard.push_back(text.toStdString());
         }
     }
     known.userName = qEnvironmentVariable("USERNAME").toStdString();

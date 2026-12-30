@@ -1,17 +1,16 @@
 #include "McpServer.h"
 
 #include "AppSettings.h"
+#include "ClipboardSync.h"
 #include "McpDrafts.h"
 #include "McpGuides.h"
 #include "QtConversions.h"
 
 #include <gs/base/BuildInfo.h>
 
-#include <QClipboard>
 #include <QCoreApplication>
 #include <QDir>
 #include <QFileInfo>
-#include <QGuiApplication>
 #include <QJSEngine>
 #include <QJsonDocument>
 #include <QJsonParseError>
@@ -371,15 +370,7 @@ QString McpServer::configuration() const
 
 bool McpServer::copyConfiguration() const
 {
-    if (qobject_cast<QGuiApplication*>(QCoreApplication::instance()) == nullptr) {
-        return false;
-    }
-    QClipboard* clipboard = QGuiApplication::clipboard();
-    if (clipboard == nullptr) {
-        return false;
-    }
-    clipboard->setText(configuration());
-    return true;
+    return ClipboardSync::instance().copyLocal(configuration());
 }
 
 QString McpServer::installSkill() const
@@ -404,15 +395,7 @@ QString McpServer::installSkill() const
 
 bool McpServer::copySkill() const
 {
-    if (qobject_cast<QGuiApplication*>(QCoreApplication::instance()) == nullptr) {
-        return false;
-    }
-    QClipboard* clipboard = QGuiApplication::clipboard();
-    if (clipboard == nullptr) {
-        return false;
-    }
-    clipboard->setText(mcpSkillText());
-    return true;
+    return ClipboardSync::instance().copyLocal(mcpSkillText());
 }
 
 void McpServer::expire()
