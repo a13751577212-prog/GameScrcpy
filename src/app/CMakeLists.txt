@@ -197,6 +197,8 @@ qt_add_qml_module(GameScrcpy
         CaptureMatch.cpp
         CaptureMatch.h
         CaptureRow.h
+        ClipboardSync.cpp
+        ClipboardSync.h
         CommandMatcher.cpp
         CommandMatcher.h
         CommandModel.cpp

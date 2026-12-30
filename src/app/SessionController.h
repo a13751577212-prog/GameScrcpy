@@ -76,6 +76,9 @@ public:
     bool startApp(const QString& package, bool forceStop = false);
     bool readPhoneClipboard();
     bool writePhoneClipboard(const QString& text);
+    // Text copied on the computer, handed over by ClipboardSync once it has
+    // read the clipboard for all sessions.
+    void shareComputerClipboard(const QString& text);
     void pressKey(std::uint32_t keycode);
     void moveMouse(int dx, int dy);
     void setMouseButtons(int buttons);
@@ -150,7 +153,6 @@ private:
     void endLatencyTest();
     void refuseLatencyTest();
 
-    void computerClipboardChanged();
     void deviceClipboardChanged(const QString& text);
     [[nodiscard]] bool clipboardOpen() const noexcept;
     bool shareClipboard(const QString& text);

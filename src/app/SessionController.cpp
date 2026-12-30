@@ -1,5 +1,6 @@
 #include "SessionController.h"
 
+#include "ClipboardSync.h"
 #include "UhidMouse.h"
 
 #include <gs/base/BuildInfo.h>
@@ -11,8 +12,6 @@
 #include <gs/record/Recorder.h>
 #include <gs/render/GraphicsDevice.h>
 
-#include <QClipboard>
-#include <QGuiApplication>
 #include <QMetaObject>
 #include <QtLogging>
 
@@ -503,7 +502,7 @@ SessionController::SessionController(adb::AdbClient adb, QString serial,
       m_snapshots(std::make_shared<media::FrameSnapshots>(graphics != nullptr ? graphics->device() : nullptr)),
       m_bridge(std::make_unique<Bridge>(*this))
 {
-    connect(QGuiApplication::clipboard(), &QClipboard::dataChanged, this, &SessionController::computerClipboardChanged);
+    ClipboardSync::instance().add(this);
     m_latencyPoll.setInterval(kLatencyPollInterval);
     connect(&m_latencyPoll, &QTimer::timeout, this, &SessionController::pollLatency);
     connect(this, &SessionController::refused, this, [this](protocol::ErrorCode code, const QString& text) {
@@ -519,12 +518,11 @@ SessionController::SessionController(adb::AdbClient adb, QString serial,
     });
 }
 
-void SessionController::computerClipboardChanged()
+void SessionController::shareComputerClipboard(const QString& text)
 {
     if (!clipboardOpen()) {
         return;
     }
-    const QString text = QGuiApplication::clipboard()->text();
     if (text.isEmpty() || text == m_sharedClipboard) {
         return;
     }
@@ -543,9 +541,7 @@ void SessionController::deviceClipboardChanged(const QString& text)
         }
         return;
     }
-    if (QGuiApplication::clipboard()->text() != text) {
-        QGuiApplication::clipboard()->setText(text);
-    }
+    ClipboardSync::instance().phoneCopied(text);
 }
 
 bool SessionController::clipboardOpen() const noexcept
@@ -603,6 +599,7 @@ void SessionController::endClipboardReads()
 
 SessionController::~SessionController()
 {
+    ClipboardSync::instance().remove(this);
     m_channel->setTouchObserver({});
     m_frames->setShownListener({});
     releaseSession();
