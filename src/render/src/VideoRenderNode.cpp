@@ -124,9 +124,12 @@ void VideoRenderNode::setSource(std::shared_ptr<FrameSlot> slot, bool frozen)
         }
         m_slot = std::move(slot);
         m_gpuMeasuring = false;
-        installWake();
     }
     m_frozen = frozen;
+    // Register on every sync, not only when the slot changes: a window that shares
+    // its slot for a moment with the grid cell (or the other way round) must get
+    // its own wake back as soon as it paints again, even if its slot never changed.
+    installWake();
 }
 
 void VideoRenderNode::installWake()

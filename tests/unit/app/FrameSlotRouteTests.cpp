@@ -60,6 +60,51 @@ TEST_CASE("ADR-0114: an installed render route takes the wake instead of the int
     CHECK(gui == 1);
 }
 
+TEST_CASE("ADR-0114: a frame wakes every render route bound to the slot")
+{
+    FrameSlot slot;
+    int grid = 0;
+    int separate = 0;
+    int gui = 0;
+    slot.setWaker([&gui] { ++gui; });
+    slot.setRenderWaker(&grid, [&grid] { ++grid; });
+    slot.setRenderWaker(&separate, [&separate] { ++separate; });
+    slot.put(makeFrame(4, 4, 1'000));
+    CHECK(grid == 1);
+    CHECK(separate == 1);
+    CHECK(gui == 0);
+    slot.clearRenderWaker(&grid);
+    (void)slot.take();
+    slot.put(makeFrame(4, 4, 2'000));
+    CHECK(grid == 1);
+    CHECK(separate == 2);
+    CHECK(gui == 0);
+    slot.clearRenderWaker(&separate);
+    (void)slot.take();
+    slot.put(makeFrame(4, 4, 3'000));
+    CHECK(separate == 2);
+    CHECK(gui == 1);
+}
+
+TEST_CASE("ADR-0114: interface routes owned by two windows keep their own wakes")
+{
+    FrameSlot slot;
+    int grid = 0;
+    int separate = 0;
+    slot.setWaker(&grid, [&grid] { ++grid; });
+    slot.setWaker(&separate, [&separate] { ++separate; });
+    slot.put(makeFrame(4, 4, 1'000));
+    CHECK(grid == 1);
+    CHECK(separate == 1);
+    slot.clearWaker(&grid);
+    slot.wakeGui();
+    CHECK(grid == 1);
+    CHECK(separate == 2);
+    slot.clearWaker(&separate);
+    slot.wakeGui();
+    CHECK(separate == 2);
+}
+
 TEST_CASE("ADR-0114: the screen listener sees every recorded frame")
 {
     FrameSlot slot;

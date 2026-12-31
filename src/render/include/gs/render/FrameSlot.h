@@ -10,6 +10,8 @@
 #include <memory>
 #include <mutex>
 #include <optional>
+#include <utility>
+#include <vector>
 
 namespace gs::render {
 
@@ -51,6 +53,8 @@ public:
     [[nodiscard]] bool pending() const;
 
     void setWaker(std::function<void()> waker);
+    void setWaker(const void* owner, std::function<void()> waker);
+    void clearWaker(const void* owner);
     void setRenderWaker(const void* owner, std::function<void()> waker);
     void clearRenderWaker(const void* owner);
     void wakeGui();
@@ -89,9 +93,15 @@ private:
 
     mutable std::mutex m_mutex;
     std::deque<media::VideoFrame> m_frames;
+    // A slot can serve more than one window for a moment: a phone that leaves the
+    // grid for its own window, or comes back, has both the grid cell and the
+    // separate window bound to the same slot until the slower render thread catches
+    // up. Every registered waker is therefore kept and woken; a single slot that
+    // the last caller overwrote would silently drop a window's wake and leave it
+    // black until something else repaints it.
     std::function<void()> m_waker;
-    const void* m_renderOwner = nullptr;
-    std::function<void()> m_renderWaker;
+    std::vector<std::pair<const void*, std::function<void()>>> m_wakers;
+    std::vector<std::pair<const void*, std::function<void()>>> m_renderWakers;
     std::shared_ptr<const ShownListener> m_shown;
     std::shared_ptr<const ScreenListener> m_screen;
     std::uint64_t m_replaced = 0;

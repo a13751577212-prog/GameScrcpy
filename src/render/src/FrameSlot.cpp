@@ -15,6 +15,32 @@ namespace {
 
 constexpr std::int64_t kLongestFrameGapUs = 100'000;
 
+using WakerList = std::vector<std::pair<const void*, std::function<void()>>>;
+
+void upsert(WakerList& list, const void* owner, std::function<void()> waker)
+{
+    for (auto entry = list.begin(); entry != list.end(); ++entry) {
+        if (entry->first != owner) {
+            continue;
+        }
+        if (waker) {
+            entry->second = std::move(waker);
+        } else {
+            list.erase(entry);
+        }
+        return;
+    }
+    if (waker) {
+        list.emplace_back(owner, std::move(waker));
+    }
+}
+
+void erase(WakerList& list, const void* owner)
+{
+    list.erase(std::remove_if(list.begin(), list.end(), [owner](const auto& entry) { return entry.first == owner; }),
+               list.end());
+}
+
 std::int64_t steadyMicros()
 {
     return std::chrono::duration_cast<std::chrono::microseconds>(std::chrono::steady_clock::now().time_since_epoch())
@@ -81,10 +107,17 @@ void FrameSlot::put(media::VideoFrame frame)
             ++m_replaced;
         }
         if (wasEmpty) {
-            if (m_renderWaker) {
-                m_renderWaker();
-            } else if (m_waker) {
-                m_waker();
+            if (!m_renderWakers.empty()) {
+                for (const auto& entry : m_renderWakers) {
+                    entry.second();
+                }
+            } else {
+                if (m_waker) {
+                    m_waker();
+                }
+                for (const auto& entry : m_wakers) {
+                    entry.second();
+                }
             }
         }
     }
@@ -170,20 +203,28 @@ void FrameSlot::setWaker(std::function<void()> waker)
     m_waker = std::move(waker);
 }
 
+void FrameSlot::setWaker(const void* owner, std::function<void()> waker)
+{
+    const std::scoped_lock lock(m_mutex);
+    upsert(m_wakers, owner, std::move(waker));
+}
+
+void FrameSlot::clearWaker(const void* owner)
+{
+    const std::scoped_lock lock(m_mutex);
+    erase(m_wakers, owner);
+}
+
 void FrameSlot::setRenderWaker(const void* owner, std::function<void()> waker)
 {
     const std::scoped_lock lock(m_mutex);
-    m_renderOwner = owner;
-    m_renderWaker = std::move(waker);
+    upsert(m_renderWakers, owner, std::move(waker));
 }
 
 void FrameSlot::clearRenderWaker(const void* owner)
 {
     const std::scoped_lock lock(m_mutex);
-    if (m_renderOwner == owner) {
-        m_renderWaker = {};
-        m_renderOwner = nullptr;
-    }
+    erase(m_renderWakers, owner);
 }
 
 void FrameSlot::wakeGui()
@@ -191,6 +232,9 @@ void FrameSlot::wakeGui()
     const std::scoped_lock lock(m_mutex);
     if (m_waker) {
         m_waker();
+    }
+    for (const auto& entry : m_wakers) {
+        entry.second();
     }
 }
 
