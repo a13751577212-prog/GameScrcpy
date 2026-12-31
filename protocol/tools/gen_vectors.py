@@ -474,7 +474,8 @@ def _app_list(w: Writer, f: dict) -> None:
         w.string("u8", app["package"], 255)
         w.string("u8", app["label"], 255)
         w.u64(int(app["versionCode"]))
-        w.u8((1 if app["system"] else 0) | (2 if app["enabled"] else 0) | (4 if app["game"] else 0))
+        w.u8((1 if app["system"] else 0) | (2 if app["enabled"] else 0) | (4 if app["game"] else 0)
+             | (8 if app["noLauncher"] else 0))
 
 
 @message("AppIcon", 0x8502, "bulk")
@@ -997,19 +998,20 @@ def event_vectors() -> list[dict]:
 
 def bulk_vectors() -> list[dict]:
     many_apps = [{"package": f"com.example.app{i}", "label": f"应用 {i}", "versionCode": str(i * 1000 + 7),
-                  "system": i % 5 == 0, "enabled": i % 7 != 0, "game": i % 3 == 0} for i in range(64)]
+                  "system": i % 5 == 0, "enabled": i % 7 != 0, "game": i % 3 == 0,
+                  "noLauncher": i % 11 == 0} for i in range(64)]
     return [
         ok("app-list-typical", "AppList", {"requestId": 1, "apps": [
             {"package": "com.example.game", "label": "Example Game", "versionCode": "412",
-             "system": False, "enabled": True, "game": True},
+             "system": False, "enabled": True, "game": True, "noLauncher": False},
             {"package": "com.android.settings", "label": "设置", "versionCode": "35",
-             "system": True, "enabled": True, "game": False},
+             "system": True, "enabled": True, "game": False, "noLauncher": False},
         ]}),
         ok("app-list-version-extremes", "AppList", {"requestId": 3, "apps": [
             {"package": "p" * 255, "label": "l" * 255, "versionCode": str(2**64 - 1),
-             "system": True, "enabled": False, "game": True},
+             "system": True, "enabled": False, "game": True, "noLauncher": True},
             {"package": "", "label": "", "versionCode": "0", "system": False, "enabled": False,
-             "game": False},
+             "game": False, "noLauncher": False},
         ]}),
         ok("app-list-empty", "AppList", {"requestId": 2, "apps": []}),
         ok("app-list-many", "AppList", {"requestId": 0xFFFFFFFF, "apps": many_apps}),
@@ -1230,7 +1232,7 @@ def malformed_vectors() -> list[dict]:
                   + b"\x00" * 15)
     welcome_reserved = (b"\x00" * 4 + struct.pack(">H", 28) + b"\x00" + b"\x00" + b"\x00"
                         + b"\x00" + struct.pack(">I", 1 << 13))
-    app_entry_reserved = struct.pack(">IHB", 1, 1, 0) + struct.pack(">BQB", 0, 1, 0x08)
+    app_entry_reserved = struct.pack(">IHB", 1, 1, 0) + struct.pack(">BQB", 0, 1, 0x10)
     video_session = struct.pack(">BHHIHHB", 1, 1080, 2400, 0, 1080, 2400, 0)
     return [
         bad("frame-header-truncated", "control", "toServer", "Truncated",

@@ -40,6 +40,7 @@ struct AppItem {
     bool system = false;
     bool game = false;
     bool enabled = true;
+    bool noLauncher = false;
     QString icon;
 };
 
@@ -55,6 +56,7 @@ public:
         SystemRole,
         GameRole,
         EnabledRole,
+        LaunchableRole,
         CheckedRole,
     };
     Q_ENUM(Role)
@@ -75,6 +77,8 @@ public:
     void setIcon(const QString& package, const QString& icon);
     void setFilter(Filter filter);
     void setQuery(const QString& query);
+    void setShowHidden(bool show);
+    [[nodiscard]] bool showHidden() const noexcept { return m_showHidden; }
     [[nodiscard]] const std::vector<AppItem>& all() const noexcept { return m_apps; }
     [[nodiscard]] const AppItem* find(const QString& package) const;
     [[nodiscard]] QString packageAt(int row) const;
@@ -94,6 +98,7 @@ private:
     std::vector<std::size_t> m_shown;
     Filter m_filter = Filter::All;
     QString m_query;
+    bool m_showHidden = false;
     std::set<QString> m_checked;
 };
 
@@ -123,6 +128,7 @@ class AppCatalog final : public QObject
     Q_PROPERTY(int systemApps READ systemApps NOTIFY countsChanged FINAL)
     Q_PROPERTY(QString query READ query WRITE setQuery NOTIFY queryChanged FINAL)
     Q_PROPERTY(int filter READ filter WRITE setFilter NOTIFY filterChanged FINAL)
+    Q_PROPERTY(bool showHidden READ showHidden WRITE setShowHidden NOTIFY showHiddenChanged FINAL)
     Q_PROPERTY(QString current READ current WRITE setCurrent NOTIFY currentChanged FINAL)
     Q_PROPERTY(QVariantMap currentApp READ currentApp NOTIFY currentChanged FINAL)
     Q_PROPERTY(bool selecting READ selecting WRITE setSelecting NOTIFY selectionChanged FINAL)
@@ -173,6 +179,8 @@ public:
     void setQuery(const QString& query);
     [[nodiscard]] int filter() const noexcept { return m_filter; }
     void setFilter(int filter);
+    [[nodiscard]] bool showHidden() const noexcept { return m_model.showHidden(); }
+    void setShowHidden(bool show);
     [[nodiscard]] std::size_t iconsInFlight() const noexcept { return m_iconRequests.size(); }
     void setActions(Actions actions);
     [[nodiscard]] const QString& current() const noexcept { return m_current; }
@@ -217,6 +225,7 @@ signals:
     void countsChanged();
     void queryChanged();
     void filterChanged();
+    void showHiddenChanged();
     void currentChanged();
     void selectionChanged();
     void workChanged();

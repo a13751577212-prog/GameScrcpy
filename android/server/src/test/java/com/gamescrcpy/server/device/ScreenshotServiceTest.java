@@ -99,7 +99,7 @@ class ScreenshotServiceTest {
         volatile CountDownLatch gate = new CountDownLatch(0);
 
         @Override
-        public List<AppService.App> launchable(boolean includeSystem) {
+        public List<AppService.App> installed(boolean includeSystem) {
             return List.of();
         }
 

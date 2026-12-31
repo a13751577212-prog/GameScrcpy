@@ -73,7 +73,7 @@ class AppServiceTest {
         volatile boolean includedSystem;
 
         @Override
-        public List<AppService.App> launchable(boolean includeSystem) {
+        public List<AppService.App> installed(boolean includeSystem) {
             includedSystem = includeSystem;
             return apps;
         }
@@ -155,6 +155,23 @@ class AppServiceTest {
         final AppEntry settings = list.apps.get(1);
         assertEquals("设置", settings.label);
         assertEquals(AppEntry.SYSTEM | AppEntry.ENABLED, settings.flags);
+    }
+
+    @Test
+    void packagesWithoutALauncherEntryAreListedWithTheFlag() throws Exception {
+        phone.apps = List.of(new AppService.App("Square.box", "定影", 1, false, true, false, true),
+                new AppService.App("com.example.app", "Example", 1, false, true, false));
+        final Bulk bulk = new Bulk();
+        service.bulkOpened(bulk);
+
+        service.list(listRequest(9, false));
+
+        final AppList list = assertInstanceOf(AppList.class, bulk.next());
+        assertEquals(2, list.apps.size());
+        assertEquals("Square.box", list.apps.get(0).packageName);
+        assertEquals("定影", list.apps.get(0).label);
+        assertEquals(AppEntry.ENABLED | AppEntry.NO_LAUNCHER, list.apps.get(0).flags);
+        assertEquals(AppEntry.ENABLED, list.apps.get(1).flags);
     }
 
     @Test

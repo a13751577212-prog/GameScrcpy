@@ -191,6 +191,12 @@ public:
         put(static_cast<std::uint8_t>((bit0 ? 1U : 0U) | (bit1 ? 2U : 0U) | (bit2 ? 4U : 0U)));
     }
 
+    void flag8x4(std::string_view, bool bit0, std::string_view, bool bit1, std::string_view, bool bit2,
+                 std::string_view, bool bit3)
+    {
+        put(static_cast<std::uint8_t>((bit0 ? 1U : 0U) | (bit1 ? 2U : 0U) | (bit2 ? 4U : 0U) | (bit3 ? 8U : 0U)));
+    }
+
     template <typename T>
     void object(std::string_view, const T& value)
     {
@@ -435,6 +441,19 @@ public:
         bit0 = (raw & 0x01U) != 0U;
         bit1 = (raw & 0x02U) != 0U;
         bit2 = (raw & 0x04U) != 0U;
+    }
+
+    void flag8x4(std::string_view, bool& bit0, std::string_view, bool& bit1, std::string_view, bool& bit2,
+                 std::string_view, bool& bit3)
+    {
+        std::uint8_t raw = 0;
+        if (!getFlags(raw, 0x0FU)) {
+            return;
+        }
+        bit0 = (raw & 0x01U) != 0U;
+        bit1 = (raw & 0x02U) != 0U;
+        bit2 = (raw & 0x04U) != 0U;
+        bit3 = (raw & 0x08U) != 0U;
     }
 
     template <typename T>

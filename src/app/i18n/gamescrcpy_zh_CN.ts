@@ -1558,6 +1558,14 @@
         <source>Drop to install on %1</source>
         <translation>松开即可安装到 %1</translation>
     </message>
+    <message>
+        <source>Show apps without a launcher</source>
+        <translation>显示无启动入口的应用</translation>
+    </message>
+    <message>
+        <source>No launcher entry</source>
+        <translation>无启动入口</translation>
+    </message>
 </context>
 <context>
     <name>BatchBar</name>

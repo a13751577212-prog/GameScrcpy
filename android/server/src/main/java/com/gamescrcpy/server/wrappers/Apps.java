@@ -67,7 +67,7 @@ public final class Apps implements AppService.Platform {
     @Override
     @SuppressWarnings("deprecation")
     @SuppressLint("QueryPermissionsNeeded")
-    public List<AppService.App> launchable(boolean includeSystem) throws AppService.Failure {
+    public List<AppService.App> installed(boolean includeSystem) throws AppService.Failure {
         try {
             final Set<String> launchers = new HashSet<>();
             entries(launchers, Intent.CATEGORY_LAUNCHER);
@@ -75,7 +75,7 @@ public final class Apps implements AppService.Platform {
             final List<AppService.App> apps = new ArrayList<>();
             for (PackageInfo info : packages.getInstalledPackages(INCLUDE_DISABLED)) {
                 final ApplicationInfo application = info.applicationInfo;
-                if (application == null || !launchers.contains(info.packageName)) {
+                if (application == null) {
                     continue;
                 }
                 final boolean system = (application.flags & ApplicationInfo.FLAG_SYSTEM) != 0;
@@ -83,8 +83,11 @@ public final class Apps implements AppService.Platform {
                     continue;
                 }
                 final boolean game = ForegroundTracker.isGame(application.category, application.flags);
+                // Packages without a launcher entry (Xposed modules and other headless packages) are
+                // listed too; the client hides them unless asked and never offers to start them.
                 apps.add(new AppService.App(info.packageName, String.valueOf(application.loadLabel(packages)),
-                        info.getLongVersionCode(), system, application.enabled, game));
+                        info.getLongVersionCode(), system, application.enabled, game,
+                        !launchers.contains(info.packageName)));
             }
             return apps;
         } catch (RuntimeException e) {

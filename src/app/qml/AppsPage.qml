@@ -16,6 +16,7 @@ Item {
     readonly property int iconSize: Theme.size.iconHero + Theme.space.md
     readonly property int cellMinimum: Theme.size.componentTile + Theme.space.x3l
     readonly property bool canLaunch: selected !== "" && AppCatalog.ready && AppCatalog.currentApp.enabled === true
+                                      && AppCatalog.currentApp.launchable === true
     readonly property bool canManage: selected !== "" && AppCatalog.ready && !AppCatalog.busy
 
     signal back()
@@ -284,6 +285,18 @@ Item {
         onActivated: index => AppCatalog.filter = index
     }
 
+    Checkbox {
+        id: showHiddenCheck
+
+        objectName: "showHiddenApps"
+        anchors.right: parent.right
+        anchors.rightMargin: Theme.size.panelPaddingH
+        anchors.verticalCenter: tabs.verticalCenter
+        text: qsTr("Show apps without a launcher")
+        checked: AppCatalog.showHidden
+        onToggled: AppCatalog.showHidden = showHiddenCheck.checked
+    }
+
     InlineAlert {
         id: alert
 
@@ -443,6 +456,7 @@ Item {
             required property string label
             required property string iconUrl
             required property bool appEnabled
+            required property bool launchable
             required property bool checked
             readonly property bool chosen: AppCatalog.selecting ? checked : page.selected === packageName
 
@@ -451,7 +465,8 @@ Item {
             height: grid.cellHeight
             Accessible.role: Accessible.ListItem
             Accessible.name: label
-            Accessible.description: appEnabled ? "" : qsTr("Disabled")
+            Accessible.description: !appEnabled ? qsTr("Disabled")
+                                                 : !launchable ? qsTr("No launcher entry") : ""
             Accessible.selected: chosen
             Accessible.checkable: AppCatalog.selecting
             Accessible.checked: checked
@@ -527,6 +542,26 @@ Item {
                         Icon {
                             anchors.centerIn: parent
                             name: "power"
+                            size: Theme.size.badge - Theme.space.sm
+                            color: Theme.colors.textSecondary
+                        }
+                    }
+
+                    Rectangle {
+                        objectName: "noLauncherBadge"
+                        anchors.right: parent.right
+                        anchors.top: parent.top
+                        visible: !tile.launchable
+                        width: Theme.size.badge
+                        height: Theme.size.badge
+                        radius: width / 2
+                        color: Theme.colors.bgElevated
+                        border.width: Theme.size.stroke
+                        border.color: Theme.colors.strokeDefault
+
+                        Icon {
+                            anchors.centerIn: parent
+                            name: "puzzle"
                             size: Theme.size.badge - Theme.space.sm
                             color: Theme.colors.textSecondary
                         }

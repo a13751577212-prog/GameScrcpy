@@ -145,6 +145,8 @@ struct AppEntry {
     bool system = false;
     bool enabled = false;
     bool game = false;
+    // No activity a launcher could start: an Xposed module or other headless package.
+    bool noLauncher = false;
 
     template <typename V, typename Self>
     static void visit(V& v, Self& m)
@@ -152,7 +154,7 @@ struct AppEntry {
         v.str8("package", m.package, 255);
         v.str8("label", m.label, 255);
         v.u64("versionCode", m.versionCode);
-        v.flag8x3("system", m.system, "enabled", m.enabled, "game", m.game);
+        v.flag8x4("system", m.system, "enabled", m.enabled, "game", m.game, "noLauncher", m.noLauncher);
     }
 
     friend bool operator==(const AppEntry&, const AppEntry&) = default;

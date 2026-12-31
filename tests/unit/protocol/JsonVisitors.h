@@ -125,6 +125,15 @@ public:
         set(name2, bit2);
     }
 
+    void flag8x4(std::string_view name0, bool bit0, std::string_view name1, bool bit1, std::string_view name2,
+                 bool bit2, std::string_view name3, bool bit3)
+    {
+        set(name0, bit0);
+        set(name1, bit1);
+        set(name2, bit2);
+        set(name3, bit3);
+    }
+
     template <typename T>
     void object(std::string_view name, const T& value)
     {
@@ -223,6 +232,15 @@ public:
         bit0 = at(name0).get<bool>();
         bit1 = at(name1).get<bool>();
         bit2 = at(name2).get<bool>();
+    }
+
+    void flag8x4(std::string_view name0, bool& bit0, std::string_view name1, bool& bit1, std::string_view name2,
+                 bool& bit2, std::string_view name3, bool& bit3)
+    {
+        bit0 = at(name0).get<bool>();
+        bit1 = at(name1).get<bool>();
+        bit2 = at(name2).get<bool>();
+        bit3 = at(name3).get<bool>();
     }
 
     template <typename T>

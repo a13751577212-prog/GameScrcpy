@@ -148,6 +148,8 @@ QVariant AppListModel::data(const QModelIndex& index, int role) const
         return app.game;
     case EnabledRole:
         return app.enabled;
+    case LaunchableRole:
+        return !app.noLauncher;
     case CheckedRole:
         return m_checked.contains(app.package);
     default:
@@ -163,6 +165,7 @@ QHash<int, QByteArray> AppListModel::roleNames() const
             {SystemRole, "systemApp"},
             {GameRole, "game"},
             {EnabledRole, "appEnabled"},
+            {LaunchableRole, "launchable"},
             {CheckedRole, "checked"}};
 }
 
@@ -217,6 +220,14 @@ void AppListModel::setQuery(const QString& query)
     const QString trimmed = query.trimmed();
     if (trimmed != m_query) {
         m_query = trimmed;
+        refilter();
+    }
+}
+
+void AppListModel::setShowHidden(bool show)
+{
+    if (show != m_showHidden) {
+        m_showHidden = show;
         refilter();
     }
 }
@@ -291,6 +302,9 @@ void AppListModel::checksChanged()
 
 bool AppListModel::accepts(const AppItem& app) const
 {
+    if (app.noLauncher && !m_showHidden) {
+        return false;
+    }
     if ((m_filter == Filter::Games && !app.game) || (m_filter == Filter::System && !app.system)) {
         return false;
     }
@@ -361,17 +375,23 @@ QString AppCatalog::problem() const
 
 int AppCatalog::total() const
 {
-    return static_cast<int>(m_model.all().size());
+    return static_cast<int>(std::ranges::count_if(m_model.all(), [this](const AppItem& app) {
+        return m_model.showHidden() || !app.noLauncher;
+    }));
 }
 
 int AppCatalog::games() const
 {
-    return static_cast<int>(std::ranges::count_if(m_model.all(), &AppItem::game));
+    return static_cast<int>(std::ranges::count_if(m_model.all(), [this](const AppItem& app) {
+        return app.game && (m_model.showHidden() || !app.noLauncher);
+    }));
 }
 
 int AppCatalog::systemApps() const
 {
-    return static_cast<int>(std::ranges::count_if(m_model.all(), &AppItem::system));
+    return static_cast<int>(std::ranges::count_if(m_model.all(), [this](const AppItem& app) {
+        return app.system && (m_model.showHidden() || !app.noLauncher);
+    }));
 }
 
 void AppCatalog::setQuery(const QString& query)
@@ -393,6 +413,32 @@ void AppCatalog::setFilter(int filter)
     m_filter = clamped;
     m_model.setFilter(static_cast<AppListModel::Filter>(clamped));
     emit filterChanged();
+}
+
+void AppCatalog::setShowHidden(bool show)
+{
+    if (show == m_model.showHidden()) {
+        return;
+    }
+    m_model.setShowHidden(show);
+    emit showHiddenChanged();
+    emit countsChanged();
+    if (!show) {
+        return;
+    }
+    for (const AppItem& app : m_model.all()) {
+        if (!app.noLauncher || !app.icon.isEmpty() || !validPackageName(app.package) ||
+            std::ranges::any_of(m_iconRequests, [&app](const auto& entry) { return entry.second == app.package; }) ||
+            std::ranges::find(m_iconQueue, app.package) != m_iconQueue.end()) {
+            continue;
+        }
+        if (const auto retried = m_retries.find(app.package);
+            retried != m_retries.end() && retried->second > kBusyRetries) {
+            continue;
+        }
+        m_iconQueue.push_back(app.package);
+    }
+    pumpIcons();
 }
 
 void AppCatalog::open(const QString& serial)
@@ -439,7 +485,8 @@ void AppCatalog::reload()
 void AppCatalog::launch(const QString& package, bool independent)
 {
     const AppItem* app = m_model.find(package);
-    if (app == nullptr || !app->enabled || !ready() || (independent && !m_availability.independent)) {
+    if (app == nullptr || !app->enabled || app->noLauncher || !ready() ||
+        (independent && !m_availability.independent)) {
         return;
     }
     qInfo("starting %s (%s)%s", qUtf8Printable(app->label), qUtf8Printable(package),
@@ -472,7 +519,8 @@ void AppCatalog::listed(const QString& serial, std::uint32_t requestId, const st
                      .versionCode = entry.versionCode,
                      .system = entry.system,
                      .game = entry.game,
-                     .enabled = entry.enabled};
+                     .enabled = entry.enabled,
+                     .noLauncher = entry.noLauncher};
         if (item.package.isEmpty()) {
             continue;
         }
@@ -500,7 +548,8 @@ void AppCatalog::listed(const QString& serial, std::uint32_t requestId, const st
     }
     m_iconQueue.clear();
     for (const AppItem& app : m_model.all()) {
-        if (app.icon.isEmpty() && validPackageName(app.package)) {
+        if (app.icon.isEmpty() && validPackageName(app.package) &&
+            (m_model.showHidden() || !app.noLauncher)) {
             m_iconQueue.push_back(app.package);
         }
     }
@@ -591,7 +640,8 @@ QVariantMap AppCatalog::currentApp() const
     QVariantMap info{{QStringLiteral("package"), app->package},
                      {QStringLiteral("label"), app->label},
                      {QStringLiteral("system"), app->system},
-                     {QStringLiteral("enabled"), app->enabled}};
+                     {QStringLiteral("enabled"), app->enabled},
+                     {QStringLiteral("launchable"), !app->noLauncher}};
     for (const PackageAction action : kPackageActions) {
         info.insert(packageActionName(action), actionAllowed(action, app->system, app->enabled));
     }
@@ -917,6 +967,7 @@ void AppCatalog::refresh()
         for (const AppItem& app : m_model.all()) {
             const auto retried = m_retries.find(app.package);
             if (app.icon.isEmpty() && validPackageName(app.package) &&
+                (m_model.showHidden() || !app.noLauncher) &&
                 (retried == m_retries.end() || retried->second <= kBusyRetries)) {
                 m_iconQueue.push_back(app.package);
             }
@@ -1012,7 +1063,7 @@ void AppCatalog::pumpIcons()
         const QString package = m_iconQueue.front();
         m_iconQueue.pop_front();
         const AppItem* app = m_model.find(package);
-        if (app == nullptr || !app->icon.isEmpty() ||
+        if (app == nullptr || !app->icon.isEmpty() || (app->noLauncher && !m_model.showHidden()) ||
             std::ranges::any_of(m_iconRequests, [&package](const auto& entry) { return entry.second == package; })) {
             continue;
         }

@@ -257,7 +257,7 @@ adb 隧道传输（v1）：服务端在抽象 socket 上监听，客户端经 `a
 
 | 类型 | 名称 | 负载 |
 |---|---|---|
-| 0x8501 | AppList | `requestId u32` · `count u16（≤ 4096）` · `count ×（package str8（≤ 255）· label str8（≤ 255）· versionCode u64 · flags u8）`（versionCode 为应用的版本号 `PackageInfo.getLongVersionCode()`；flags 位 0 = `system` 系统应用、位 1 = `enabled` 已启用、位 2 = `game` 游戏，其余保留） |
+| 0x8501 | AppList | `requestId u32` · `count u16（≤ 4096）` · `count ×（package str8（≤ 255）· label str8（≤ 255）· versionCode u64 · flags u8）`（versionCode 为应用的版本号 `PackageInfo.getLongVersionCode()`；flags 位 0 = `system` 系统应用、位 1 = `enabled` 已启用、位 2 = `game` 游戏、位 3 = `noLauncher` 没有桌面/电视桌面启动入口（如 Xposed 模块等纯后台包），其余保留） |
 | 0x8502 | AppIcon | `requestId u32` · `package str8（≤ 255）` · `png blob32（≤ 1 MiB）` |
 | 0x8503 | Screenshot | `requestId u32` · `width u16` · `height u16` · `format u8` · `data blob32（≤ 48 MiB）` |
 | 0x8504 | RequestFailed | `requestId u32` · `code u16` · `message str16（≤ 1024）` |
@@ -289,9 +289,9 @@ adb 隧道传输（v1）：服务端在抽象 socket 上监听，客户端经 `a
   - 服务端在保留期间保留视频设置与暂停状态。断线前发出的消息可能未送达，因此客户端在每次握手（含续连）后重发当前的视频配置（`ConfigureVideo`，含其后 `SetVideoBitrate` / `SetMaxFps` 的调整）与暂停状态；`ConfigureVideo` 与正在编码的设置完全相同时，服务端不重建编码。
 - **结束**：任一方发送 `Goodbye` 即结束整个会话，服务端不进入保留状态，关闭所有通道并退出进程。发送 `Goodbye` 的一方随后继续读，直到对端关闭连接为止再关闭：带着未读数据关闭会使连接被重置，对端可能丢掉尚未读取的 `Goodbye`。不要只关闭发送方向——adb 转发在一侧结束时会拆掉整条连接，Android 9 上实测会因此丢掉 `Goodbye`。
 - **请求 / 响应**：bulk 响应以 `requestId` 对应请求；同一时间最多 4 个未完成的 bulk 请求，超出时服务端以 `RequestFailed(ResourceBusy)` 拒绝。
-- **应用列表与启动**（能力位 5，APP-001；2026-10-30 发布前补充，`AppList` 条目加 `versionCode` 与 `game`、`StartApp` 加 `onVideoDisplay`，尚无已部署实现，不升版本号）：
+- **应用列表与启动**（能力位 5，APP-001；2026-10-30 发布前补充，`AppList` 条目加 `versionCode` 与 `game`、`StartApp` 加 `onVideoDisplay`，2026-12-31 补充 `AppList` 条目加 `noLauncher`，尚无已部署实现，不升版本号）：
   - 客户端先打开 bulk 通道（adb 隧道上按 2.3 节 `ChannelOpen`；WiFi 直连时 bulk 是可靠通道的一条流，握手后即可用），再发 `RequestAppList` / `RequestAppIcon`；请求到达时 bulk 通道不存在，服务端丢弃该请求。
-  - `AppList` 列出可启动的应用（有桌面入口 `CATEGORY_LAUNCHER` 或电视桌面入口 `CATEGORY_LEANBACK_LAUNCHER`），`includeSystem` 为 0 时不含系统应用；`label` 为手机当前语言下的名称，超过 255 字节在字符边界截断；顺序不定，超过 4096 个只给前 4096 个。`game` 表示应用类别为游戏（`ApplicationInfo.CATEGORY_GAME`，或旧的 `FLAG_IS_GAME`）。客户端以包名加 `versionCode` 作图标缓存的键。
+  - `AppList` 列出所有已安装的包（含没有桌面入口的包，`noLauncher` 标出这类条目：没有 `CATEGORY_LAUNCHER` 或 `CATEGORY_LEANBACK_LAUNCHER` 入口，如 Xposed 模块），`includeSystem` 为 0 时不含系统应用；`label` 为手机当前语言下的名称，超过 255 字节在字符边界截断；顺序不定，超过 4096 个只给前 4096 个。`game` 表示应用类别为游戏（`ApplicationInfo.CATEGORY_GAME`，或旧的 `FLAG_IS_GAME`）。`noLauncher` 的包不能通过 `StartApp` 启动（没有入口，回 `Notice(error, NotFound)`）；客户端默认不显示这些条目。客户端以包名加 `versionCode` 作图标缓存的键。
   - `AppIcon` 是应用图标（与桌面所示相同）画到 `sizePx × sizePx` 的 PNG；包名不存在时回 `RequestFailed(NotFound)`。
   - `StartApp` 启动应用的桌面入口：`forceStop` 为 1 时先强制停止该应用；`onVideoDisplay` 为 0 时启动到主显示器（显示器 0），为 1 时启动到本会话视频所采集的显示器（通常是下文的独立显示器）。应用不存在或没有桌面入口时回 `Notice(error, NotFound)`，系统拒绝启动时回 `Notice(error, InternalError)`；为 1 而会话还没有视频配置时回 `Notice(error, NotFound)`。
 - **截图**（能力位 6，VIS-001）：

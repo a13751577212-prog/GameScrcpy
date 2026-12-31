@@ -69,6 +69,7 @@ public final class Messages {
         public static final int SYSTEM = 1;
         public static final int ENABLED = 2;
         public static final int GAME = 4;
+        public static final int NO_LAUNCHER = 8;
 
         public String packageName = "";
         public String label = "";
@@ -80,7 +81,7 @@ public final class Messages {
             packageName = v.str8("package", packageName, 255);
             label = v.str8("label", label, 255);
             versionCode = v.u64("versionCode", versionCode);
-            flags = v.flags8(flags, "system", "enabled", "game");
+            flags = v.flags8(flags, "system", "enabled", "game", "noLauncher");
         }
     }
 

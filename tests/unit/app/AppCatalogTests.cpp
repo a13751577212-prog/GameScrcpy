@@ -190,6 +190,7 @@ TEST_CASE("the app grid is sorted by name and narrowed by tab and search")
     const auto roles = model.roleNames();
     CHECK(roles.value(AppListModel::PackageRole) == "packageName");
     CHECK(roles.value(AppListModel::IconRole) == "iconUrl");
+    CHECK(roles.value(AppListModel::LaunchableRole) == "launchable");
 }
 
 TEST_CASE("opening a phone lists its apps, then asks for the icons not cached yet, three at a time")
@@ -725,4 +726,43 @@ TEST_CASE("installs started on the page show their progress, report the result a
     catalog.availabilityChanged(QStringLiteral("A"));
     CHECK(catalog.install({QUrl::fromLocalFile(QStringLiteral("C:/apks/game.apk"))}) == 0);
     CHECK(phone.installs.size() == 2);
+}
+
+TEST_CASE("apps without a launcher entry stay hidden until the list is asked to show them")
+{
+    QTemporaryDir dir;
+    FakePhone phone;
+    AppCatalog catalog(pathOf(dir), phone.source());
+    protocol::AppEntry module = entry("Square.box", "定影", 1);
+    module.noLauncher = true;
+    catalog.open(QStringLiteral("A"));
+    catalog.listed(QStringLiteral("A"), phone.lists[0], {entry("com.a", "Alpha", 1), module});
+
+    CHECK(catalog.total() == 1);
+    CHECK(labels(catalog.model()) == QStringList{QStringLiteral("Alpha")});
+    REQUIRE(phone.icons.size() == 1);
+    CHECK(phone.icons[0].second == QStringLiteral("com.a"));
+    CHECK(catalog.model().find(QStringLiteral("Square.box")) != nullptr);
+
+    catalog.setCurrent(QStringLiteral("Square.box"));
+    CHECK_FALSE(catalog.currentApp().value(QStringLiteral("launchable")).toBool());
+    CHECK(catalog.currentApp().value(QStringLiteral("enabled")).toBool());
+    catalog.launch(QStringLiteral("Square.box"), false);
+    CHECK(phone.launches.isEmpty());
+
+    catalog.setShowHidden(true);
+    CHECK(catalog.showHidden());
+    CHECK(catalog.total() == 2);
+    CHECK(catalog.model().rowCount() == 2);
+    CHECK(labels(catalog.model()).contains(QStringLiteral("定影")));
+    REQUIRE(phone.icons.size() == 2);
+    CHECK(phone.icons[1].second == QStringLiteral("Square.box"));
+    for (const auto& [requestId, package] : phone.icons) {
+        catalog.iconArrived(QStringLiteral("A"), requestId, package, png('m'));
+    }
+    CHECK(catalog.iconsInFlight() == 0);
+
+    catalog.setShowHidden(false);
+    CHECK(catalog.total() == 1);
+    CHECK(labels(catalog.model()) == QStringList{QStringLiteral("Alpha")});
 }

@@ -28,7 +28,11 @@ public final class AppService implements AutoCloseable {
     private static final int MESSAGE_LIMIT = 1000;
 
     public record App(String packageName, String label, long versionCode, boolean system, boolean enabled,
-                      boolean game) {
+                      boolean game, boolean noLauncher) {
+        public App(String packageName, String label, long versionCode, boolean system, boolean enabled,
+                   boolean game) {
+            this(packageName, label, versionCode, system, enabled, game, false);
+        }
     }
 
     public static final class Failure extends BulkRequests.Failure {
@@ -44,7 +48,8 @@ public final class AppService implements AutoCloseable {
     }
 
     public interface Platform {
-        List<App> launchable(boolean includeSystem) throws Failure;
+        // Every installed package, with launcher entries flagged through App.noLauncher.
+        List<App> installed(boolean includeSystem) throws Failure;
 
         byte[] icon(String packageName, int sizePx) throws Failure;
 
@@ -91,7 +96,7 @@ public final class AppService implements AutoCloseable {
     public void list(RequestAppList request) {
         final long requestId = request.requestId;
         final boolean includeSystem = request.includeSystem;
-        bulk.submit(requestId, requests, () -> listed(requestId, platform.launchable(includeSystem)));
+        bulk.submit(requestId, requests, () -> listed(requestId, platform.installed(includeSystem)));
     }
 
     public void icon(RequestAppIcon request) {
@@ -153,7 +158,7 @@ public final class AppService implements AutoCloseable {
             entry.label = clip(app.label());
             entry.versionCode = app.versionCode();
             entry.flags = (app.system() ? AppEntry.SYSTEM : 0) | (app.enabled() ? AppEntry.ENABLED : 0)
-                    | (app.game() ? AppEntry.GAME : 0);
+                    | (app.game() ? AppEntry.GAME : 0) | (app.noLauncher() ? AppEntry.NO_LAUNCHER : 0);
             list.apps.add(entry);
         }
         return list;

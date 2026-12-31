@@ -449,7 +449,7 @@
       "channel": "bulk",
       "direction": "toClient",
       "error": "ReservedBitsSet",
-      "hex": "8501000000110000000100010000000000000000000108"
+      "hex": "8501000000110000000100010000000000000000000110"
     },
     {
       "name": "app-list-entry-truncated",
