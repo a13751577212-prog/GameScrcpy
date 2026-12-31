@@ -124,6 +124,16 @@ void VideoRenderNode::setSource(std::shared_ptr<FrameSlot> slot, bool frozen)
         }
         m_slot = std::move(slot);
         m_gpuMeasuring = false;
+        if (!m_frozen) {
+            // Another slot (or none) is now feeding this view: drop the picture
+            // from the previous source. The next takeFrame() starts from the new
+            // slot's latest frame, not from a stale image.
+            m_frame = {};
+            m_frameChanged = false;
+            m_drewFrame = false;
+            m_ready = false;
+            m_reportedSize = {};
+        }
     }
     m_frozen = frozen;
     // Register on every sync, not only when the slot changes: a window that shares
@@ -159,6 +169,14 @@ void VideoRenderNode::takeFrame()
     }
     std::int64_t takenUs = 0;
     media::VideoFrame frame = m_slot->take(&takenUs);
+    if (!frame && !m_frame && !m_frozen) {
+        // This view has nothing to draw yet: it was just bound to a slot whose last
+        // frame a previous view had already consumed (a phone returning to a fresh
+        // grid cell, or opening its own window while the device sits idle). Without
+        // this the window stays black until the phone happens to change its screen
+        // and produce another frame.
+        frame = m_slot->latest(&takenUs);
+    }
     if (frame && !m_frozen) {
         const QSize size(frame.width(), frame.height());
         m_takenPtsUs = frame.ptsUs();

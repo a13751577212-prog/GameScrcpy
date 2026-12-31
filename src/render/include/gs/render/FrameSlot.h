@@ -50,6 +50,11 @@ public:
 
     void put(media::VideoFrame frame);
     [[nodiscard]] media::VideoFrame take(std::int64_t* takenUs = nullptr);
+    // The last frame take() handed out, kept as a reference-only clone. A view that
+    // binds to this slot after the queue was already drained (a phone going back
+    // into a fresh grid cell, or opening its own window while the device is idle
+    // and producing no new frames) paints this instead of staying black.
+    [[nodiscard]] media::VideoFrame latest(std::int64_t* takenUs = nullptr) const;
     [[nodiscard]] bool pending() const;
 
     void setWaker(std::function<void()> waker);
@@ -93,6 +98,8 @@ private:
 
     mutable std::mutex m_mutex;
     std::deque<media::VideoFrame> m_frames;
+    media::VideoFrame m_latest;
+    std::int64_t m_latestTakenUs = 0;
     // A slot can serve more than one window for a moment: a phone that leaves the
     // grid for its own window, or comes back, has both the grid cell and the
     // separate window bound to the same slot until the slower render thread catches

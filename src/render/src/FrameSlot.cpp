@@ -140,6 +140,12 @@ media::VideoFrame FrameSlot::take(std::int64_t* takenUs)
         m_waitedUs += nowUs - frame.receivedUs();
         ++m_waitedFrames;
         listener = m_shown;
+        // Keep a reference to the frame just handed out. It costs no copy of the
+        // pixels (av_frame_clone takes the same buffers) and lets the next view
+        // that binds to this slot start with the latest picture instead of a
+        // black screen while the phone stays idle and sends no new frames.
+        m_latest = frame.share();
+        m_latestTakenUs = nowUs;
         if (Trace& trace = Trace::instance(); trace.on()) {
             trace.line('t', nowUs, frame.ptsUs(), frame.receivedUs(), m_frames.size());
         }
@@ -151,6 +157,15 @@ media::VideoFrame FrameSlot::take(std::int64_t* takenUs)
         (*listener)(frame.ptsUs(), nowUs);
     }
     return frame;
+}
+
+media::VideoFrame FrameSlot::latest(std::int64_t* takenUs) const
+{
+    const std::scoped_lock lock(m_mutex);
+    if (takenUs != nullptr) {
+        *takenUs = m_latestTakenUs;
+    }
+    return m_latest ? m_latest.share() : media::VideoFrame{};
 }
 
 bool FrameSlot::pending() const

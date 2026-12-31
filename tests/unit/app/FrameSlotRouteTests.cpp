@@ -105,6 +105,32 @@ TEST_CASE("ADR-0114: interface routes owned by two windows keep their own wakes"
     CHECK(separate == 2);
 }
 
+TEST_CASE("ADR-0114: a view that binds after the queue is drained paints the last frame")
+{
+    FrameSlot slot;
+    CHECK_FALSE(slot.latest());
+    slot.put(makeFrame(4, 4, 1'000));
+    const VideoFrame first = slot.take();
+    REQUIRE(first);
+    std::int64_t takenUs = 0;
+    const VideoFrame last = slot.latest(&takenUs);
+    REQUIRE(last);
+    CHECK(last.ptsUs() == first.ptsUs());
+    CHECK(last.width() == first.width());
+    CHECK(takenUs > 0);
+    // Asking for the latest frame must not consume it: a second view that binds
+    // later still gets the same picture.
+    CHECK(slot.latest());
+    CHECK(slot.pending() == false);
+    // A newer frame replaces it as soon as a view takes that frame.
+    slot.put(makeFrame(4, 4, 2'000));
+    const VideoFrame second = slot.take();
+    REQUIRE(second);
+    REQUIRE(slot.latest());
+    CHECK(slot.latest().ptsUs() == second.ptsUs());
+    CHECK(slot.latest().ptsUs() == 2'000);
+}
+
 TEST_CASE("ADR-0114: the screen listener sees every recorded frame")
 {
     FrameSlot slot;
