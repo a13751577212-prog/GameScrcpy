@@ -3321,6 +3321,14 @@ bool DeviceManager::placeInGrid(Row& row)
     if (m_grid == nullptr || !gridEligible(row)) {
         return false;
     }
+    // A phone that is deliberately showing its own window keeps its separate cell;
+    // the cell is only a placeholder to bring it back to the same slot later. Do not
+    // reclaim it here: syncGrid runs on every phonesChanged (e.g. a foreground app
+    // change on any phone), and folding a live separate window back into the grid
+    // hides that window under the user (it looks as if the window closed by itself).
+    if (m_grid->separate(row.serial) && row.mirror != nullptr && row.mirror->isVisible()) {
+        return false;
+    }
     // A phone that dropped and reconnected keeps a leftover cell (marked separate, no
     // video) in the grid. Drop that stale cell so it rejoins the grid instead of popping
     // up as its own window right after a reconnect.
