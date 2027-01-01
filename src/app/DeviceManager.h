@@ -476,8 +476,9 @@ private:
     void connectWireless(const QString& address, WirelessCall reason = WirelessCall::Scheduled);
     void watchForWake();
     void recoverFromSleep(qint64 gapMs);
+    void addRecoveryPending(const QStringList& addresses, std::chrono::seconds firstScanAfter);
     void sleepRecoveryTick();
-    void relocateSleepingPhones();
+    void relocateMissingPhones();
     void recordTaskRun(QVariantMap entry);
     void noticeTaskEnd(const QString& task, const QString& name, const QString& phone, const QString& result,
                        const QString& message);

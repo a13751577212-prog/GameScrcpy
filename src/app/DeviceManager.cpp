@@ -114,6 +114,7 @@ constexpr qint64 kSleepGapMs = 30000;
 constexpr int kSleepRetryMs = 5000;
 constexpr std::chrono::seconds kSleepRecovery{120};
 constexpr std::chrono::seconds kSleepFirstScanAfter{15};
+constexpr std::chrono::seconds kRetryFirstScanAfter{5};
 constexpr std::chrono::seconds kSleepScanEvery{20};
 constexpr std::uint16_t kWirelessPort = 5555;
 constexpr int kProbeWaitMs = 300;
@@ -3919,6 +3920,28 @@ int DeviceManager::retryGridConnections()
         m_reconnectPending.insert(serial);
         ++started;
     }
+    // A phone that dropped off Wi-Fi and came back on a new address is not in adb's list
+    // at all, so neither the loop above nor a plain `adb connect` to the remembered
+    // address can find it. Hand every missing remembered wireless phone to the recovery
+    // loop: it keeps asking adb for them, and after a few seconds looks for them on the
+    // network by device id (see relocateMissingPhones).
+    QStringList missing;
+    for (const QVariant& entry : m_settings.recentConnections()) {
+        const QVariantMap map = entry.toMap();
+        const QString address = map.value(QStringLiteral("address")).toString();
+        const QString id = map.value(QStringLiteral("id")).toString();
+        if (address.isEmpty() || id.isEmpty() || !isWireless(address) ||
+            address.contains(u"._adb-tls-connect._tcp")) {
+            continue;
+        }
+        const int at = indexOf(address);
+        const bool online = at >= 0 && m_rows[static_cast<std::size_t>(at)].listed &&
+                            m_rows[static_cast<std::size_t>(at)].state == adb::DeviceState::Device;
+        if (!online) {
+            missing.append(address);
+        }
+    }
+    addRecoveryPending(missing, kRetryFirstScanAfter);
     if (m_reconnectPending.isEmpty()) {
         m_retryArmed = false;
     }
@@ -6804,10 +6827,10 @@ void DeviceManager::connectWireless(const QString& address, WirelessCall reason)
                 }
                 if (connected) {
                     m_sleepConnectFailed.remove(address);
-                    qInfo("adb connect %s after waking from sleep: connected", qUtf8Printable(address));
+                    qInfo("adb connect %s while putting the phones back: connected", qUtf8Printable(address));
                 } else if (!m_sleepConnectFailed.contains(address)) {
                     m_sleepConnectFailed.insert(address);
-                    qInfo("adb connect %s after waking from sleep: did not connect yet", qUtf8Printable(address));
+                    qInfo("adb connect %s while putting the phones back: did not connect yet", qUtf8Printable(address));
                 }
             },
             Qt::QueuedConnection);
@@ -6872,12 +6895,36 @@ void DeviceManager::recoverFromSleep(qint64 gapMs)
     QMetaObject::invokeMethod(this, [this] { sleepRecoveryTick(); }, Qt::QueuedConnection);
 }
 
+void DeviceManager::addRecoveryPending(const QStringList& addresses, std::chrono::seconds firstScanAfter)
+{
+    const auto now = std::chrono::steady_clock::now();
+    for (const QString& address : addresses) {
+        if (!address.isEmpty()) {
+            m_sleepPending.insert(address);
+        }
+    }
+    if (m_sleepPending.isEmpty()) {
+        return;
+    }
+    if (now >= m_sleepDeadline) {
+        m_sleepDeadline = now + kSleepRecovery;
+    }
+    const auto scanAt = now + firstScanAfter;
+    if (m_sleepNextScan.time_since_epoch().count() == 0 || scanAt < m_sleepNextScan) {
+        m_sleepNextScan = scanAt;
+    }
+    if (!m_sleepRetry.isActive()) {
+        m_sleepRetry.start();
+    }
+    QMetaObject::invokeMethod(this, [this] { sleepRecoveryTick(); }, Qt::QueuedConnection);
+}
+
 void DeviceManager::sleepRecoveryTick()
 {
     const auto now = std::chrono::steady_clock::now();
     if (m_sleepPending.isEmpty() || now >= m_sleepDeadline) {
         if (!m_sleepPending.isEmpty()) {
-            qInfo("sleep recovery stopped with %lld phone(s) still offline", static_cast<long long>(m_sleepPending.size()));
+            qInfo("reconnect recovery stopped with %lld phone(s) still offline", static_cast<long long>(m_sleepPending.size()));
         }
         m_sleepPending.clear();
         m_sleepRetry.stop();
@@ -6909,11 +6956,11 @@ void DeviceManager::sleepRecoveryTick()
     }
     if (now >= m_sleepNextScan && !m_sleepRelocating) {
         m_sleepNextScan = now + kSleepScanEvery;
-        relocateSleepingPhones();
+        relocateMissingPhones();
     }
 }
 
-void DeviceManager::relocateSleepingPhones()
+void DeviceManager::relocateMissingPhones()
 {
     struct Missing {
         QString id;
@@ -7010,8 +7057,19 @@ void DeviceManager::relocateSleepingPhones()
             if (info) {
                 const auto match = std::ranges::find(missing, QString::fromStdString(info->id), &Missing::id);
                 if (match != missing.end()) {
-                    found.push_back(Found{match->id, match->name, match->address, QString::fromStdString(*serial)});
-                    continue;
+                    // The recovery loop may have brought it back on its old address while
+                    // the scan was still running; then there is nothing to move.
+                    bool backAgain = false;
+                    if (const adb::AdbResult<std::vector<adb::DeviceEntry>> current = client.devices(); current) {
+                        backAgain = std::ranges::any_of(*current, [&](const adb::DeviceEntry& device) {
+                            return device.serial == match->address.toStdString();
+                        });
+                    }
+                    if (!backAgain) {
+                        found.push_back(
+                            Found{match->id, match->name, match->address, QString::fromStdString(*serial)});
+                        continue;
+                    }
                 }
             }
             (void)client.disconnect(*serial);
