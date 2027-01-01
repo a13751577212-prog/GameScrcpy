@@ -905,7 +905,6 @@ void SessionController::start(session::TransportChoice transport, const settings
         return;
     }
     releaseSession();
-    m_screenAssumed = m_screenOff;
     m_orientation = protocol::OrientationMode::Follow;
     session::SessionOptions options;
     options.clientVersion = std::string(buildInfo().version);
@@ -1046,14 +1045,11 @@ void SessionController::applyLaunch()
 
 void SessionController::setScreenOff(bool off)
 {
-    if (off == m_screenOff) {
-        return;
-    }
     m_screenOff = off;
-    // A state set before the phone starts streaming only records what the user wants;
-    // the phone was left dark by the last session, so sending it again would wake a
-    // screen the user turned on in the meantime.
-    m_screenAssumed = off && m_phase != session::SessionPhase::Streaming;
+    // Asking for the state the phone is already recorded in is still an instruction: a
+    // phone whose screen woke up on its own, or came back after a reconnect with the
+    // panel lit again, must be put back to sleep, not skipped because the last command
+    // already said so.
     sendScreen();
 }
 
@@ -1071,9 +1067,9 @@ void SessionController::applyScreen()
     if (!m_screenOff) {
         return;
     }
-    if (std::exchange(m_screenAssumed, false)) {
-        return;
-    }
+    // A fresh connection (or a server process that was restarted) does not remember the
+    // last session's display power, so the screen has to be told again instead of
+    // assuming it is still dark.
     sendScreen();
 }
 

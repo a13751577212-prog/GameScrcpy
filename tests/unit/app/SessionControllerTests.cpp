@@ -135,6 +135,47 @@ std::ptrdiff_t firstOf(const std::vector<protocol::ToServerMessage>& messages)
 
 }
 
+TEST_CASE("screen power: a phone recorded as dark before the session is told to turn its screen off once streaming")
+{
+    const Application application;
+    session::test::FakeServerOptions options;
+    options.welcome.capabilities |= protocol::Welcome::kDisplayPower;
+    Rig rig(std::move(options));
+    rig.controller().setScreenOff(true);
+    rig.controller().start(session::TransportChoice::AdbTunnel, wantedSettings());
+
+    REQUIRE(rig.device().waitForReceived<protocol::SetDisplayPower>(1, 20s));
+    const std::vector<protocol::SetDisplayPower> powers = rig.device().received<protocol::SetDisplayPower>();
+    REQUIRE(powers.size() == 1);
+    CHECK_FALSE(powers.front().on);
+
+    CHECK(rig.stop());
+}
+
+TEST_CASE("screen power: asking again for the state the phone is already recorded in still reaches it")
+{
+    const Application application;
+    session::test::FakeServerOptions options;
+    options.welcome.capabilities |= protocol::Welcome::kDisplayPower;
+    Rig rig(std::move(options));
+    rig.controller().start(session::TransportChoice::AdbTunnel, wantedSettings());
+    REQUIRE(settle([&rig] { return rig.streaming(); }, 20s));
+
+    rig.controller().setScreenOff(true);
+    REQUIRE(rig.device().waitForReceived<protocol::SetDisplayPower>(1, 20s));
+    rig.controller().setScreenOff(true);
+    REQUIRE(rig.device().waitForReceived<protocol::SetDisplayPower>(2, 20s));
+    rig.controller().setScreenOff(false);
+    REQUIRE(rig.device().waitForReceived<protocol::SetDisplayPower>(3, 20s));
+    const std::vector<protocol::SetDisplayPower> powers = rig.device().received<protocol::SetDisplayPower>();
+    REQUIRE(powers.size() == 3);
+    CHECK_FALSE(powers[0].on);
+    CHECK_FALSE(powers[1].on);
+    CHECK(powers[2].on);
+
+    CHECK(rig.stop());
+}
+
 TEST_CASE("ADR-0108: a phone whose picture comes from a capture card asks for a small paused video from the first "
           "handshake on, keeps it paused after a resumption and turns its sound off")
 {
