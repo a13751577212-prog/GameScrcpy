@@ -27,6 +27,7 @@
 #include "InputController.h"
 #include "KeyHintModel.h"
 #include "KeymapBackgrounds.h"
+#include "LanHosts.h"
 #include "McpDrafts.h"
 #include "McpServer.h"
 #include "MirrorWindow.h"
@@ -69,12 +70,14 @@
 #include <QFile>
 #include <QFileInfo>
 #include <QGuiApplication>
+#include <QHostAddress>
 #include <QJSEngine>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QKeyEvent>
 #include <QMetaObject>
+#include <QNetworkInterface>
 #include <QQmlComponent>
 #include <QQmlEngine>
 #include <QQuickWindow>
@@ -82,11 +85,14 @@
 #include <QScreen>
 #include <QStandardPaths>
 #include <QSysInfo>
+#include <QTcpSocket>
 #include <QUrl>
 
 #include <algorithm>
 #include <array>
+#include <atomic>
 #include <cstring>
+#include <mutex>
 #include <filesystem>
 #include <map>
 #include <set>
@@ -103,6 +109,16 @@ constexpr int kStepAside = 32;
 constexpr int kMostSteps = 8;
 constexpr int kRecordingThumbnail = 160;
 constexpr std::chrono::milliseconds kOfflineGrace{3000};
+constexpr int kWakeWatchMs = 5000;
+constexpr qint64 kSleepGapMs = 30000;
+constexpr int kSleepRetryMs = 5000;
+constexpr std::chrono::seconds kSleepRecovery{120};
+constexpr std::chrono::seconds kSleepFirstScanAfter{15};
+constexpr std::chrono::seconds kSleepScanEvery{20};
+constexpr std::uint16_t kWirelessPort = 5555;
+constexpr int kProbeWaitMs = 300;
+constexpr int kProbeWorkers = 24;
+constexpr std::size_t kMostProbeHosts = 1024;
 constexpr int kTaskClockMs = 20000;
 constexpr int kTaskIdShift = 40;
 constexpr qsizetype kMostTaskHistory = 50;
@@ -406,6 +422,15 @@ DeviceManager::DeviceManager(adb::AdbClient adb, std::filesystem::path adbExecut
     m_offlineGrace.setSingleShot(true); // source-rule-allow R9: a grace period; wireless adb drops for under a second and comes back
     m_offlineGrace.setInterval(kOfflineGrace);
     connect(&m_offlineGrace, &QTimer::timeout, this, [this] { devicesChanged(m_lastDevices); });
+    // A timer that fires far later than its interval means the computer was asleep in
+    // between: that is the moment to put the wireless links back, without waiting for the
+    // user to press the retry button on every tile.
+    m_wakeWatch.setInterval(kWakeWatchMs);
+    connect(&m_wakeWatch, &QTimer::timeout, this, &DeviceManager::watchForWake);
+    m_lastWakeTick = std::chrono::steady_clock::now();
+    m_wakeWatch.start();
+    m_sleepRetry.setInterval(kSleepRetryMs);
+    connect(&m_sleepRetry, &QTimer::timeout, this, &DeviceManager::sleepRecoveryTick);
     connect(&m_settings, &AppSettings::wirelessChanged, this, &DeviceManager::nameConnections);
     connect(&m_settings, &AppSettings::valuesChanged, this, &DeviceManager::applyLiveSettings);
     connect(&m_settings, &AppSettings::devicesChanged, this, &DeviceManager::applyLiveSettings);
@@ -585,6 +610,12 @@ DeviceManager::DeviceManager(adb::AdbClient adb, std::filesystem::path adbExecut
 
 DeviceManager::~DeviceManager()
 {
+    m_wakeWatch.stop();
+    m_sleepRetry.stop();
+    if (m_sleepRelocate.joinable()) {
+        m_sleepRelocate.request_stop();
+        m_sleepRelocate.join();
+    }
     m_captureWatcher.reset();
     if (m_recordings != nullptr) {
         m_recordings->stopAll();
@@ -2071,6 +2102,7 @@ void DeviceManager::disconnectDevice(const QString& serial)
     m_mirrorBlocked.insert(serial);
     // Only an explicit press of the grid retry button may bring this phone back.
     m_reconnectPending.insert(serial);
+    m_sleepPending.remove(serial);
     m_retryArmed = false;
     Row& row = m_rows[static_cast<std::size_t>(index)];
     stopRecording(row, false);
@@ -2648,7 +2680,7 @@ void DeviceManager::serverReady(bool ready, const QString& detail)
         }
         const QStringList again = std::exchange(m_wirelessBeforeOutage, {});
         for (const QString& address : again) {
-            connectWireless(address, true);
+            connectWireless(address, WirelessCall::AdbRestart);
         }
     } else {
         session::SessionFailure failure;
@@ -2895,6 +2927,11 @@ void DeviceManager::sessionChanged(const QString& serial, const session::Session
         m_reconnectPending.remove(serial);
         if (m_reconnectPending.isEmpty()) {
             m_retryArmed = false;
+        }
+        m_sleepPending.remove(serial);
+        if (m_sleepPending.isEmpty() && m_sleepRetry.isActive()) {
+            m_sleepRetry.stop();
+            m_sleepConnectFailed.clear();
         }
         const bool wireless = row.link == session::TransportKind::WifiDirect || isWireless(row.serial);
         m_streamPower.begin(powerKey,
@@ -6737,12 +6774,12 @@ void DeviceManager::scheduledUnreachable(const ScheduledStart& start)
     showTaskNotice(entry->id, tr("Task did not start"), tr("%1 could not connect to %2").arg(entry->name, phone));
 }
 
-void DeviceManager::connectWireless(const QString& address, bool afterRestart)
+void DeviceManager::connectWireless(const QString& address, WirelessCall reason)
 {
     if (m_wirelessCalls.contains(address)) {
         return;
     }
-    m_wirelessCalls.emplace(address, std::jthread([this, address, afterRestart, client = m_adb](
+    m_wirelessCalls.emplace(address, std::jthread([this, address, reason, client = m_adb](
                                                       const std::stop_token& stop) {
         const adb::AdbResult<std::string> serial = client.connect(address.toStdString(), stop);
         if (stop.stop_requested()) {
@@ -6750,21 +6787,251 @@ void DeviceManager::connectWireless(const QString& address, bool afterRestart)
         }
         QMetaObject::invokeMethod(
             this,
-            [this, address, afterRestart, connected = serial.has_value()] {
+            [this, address, reason, connected = serial.has_value()] {
                 m_wirelessCalls.erase(address);
-                if (!afterRestart) {
+                if (reason == WirelessCall::Scheduled) {
                     qInfo("adb connect %s for a scheduled task: %s", qUtf8Printable(address),
                           connected ? "connected" : "did not connect");
                     return;
                 }
-                qInfo("adb connect %s after the adb server restarted: %s", qUtf8Printable(address),
-                      connected ? "connected" : "did not connect");
-                if (MirrorWindow* mirror = mirrorOf(address); mirror != nullptr && connected) {
-                    mirror->showToast(tr("The adb server restarted; reconnected"), QStringLiteral("plug"));
+                if (reason == WirelessCall::AdbRestart) {
+                    qInfo("adb connect %s after the adb server restarted: %s", qUtf8Printable(address),
+                          connected ? "connected" : "did not connect");
+                    if (MirrorWindow* mirror = mirrorOf(address); mirror != nullptr && connected) {
+                        mirror->showToast(tr("The adb server restarted; reconnected"), QStringLiteral("plug"));
+                    }
+                    return;
+                }
+                if (connected) {
+                    m_sleepConnectFailed.remove(address);
+                    qInfo("adb connect %s after waking from sleep: connected", qUtf8Printable(address));
+                } else if (!m_sleepConnectFailed.contains(address)) {
+                    m_sleepConnectFailed.insert(address);
+                    qInfo("adb connect %s after waking from sleep: did not connect yet", qUtf8Printable(address));
                 }
             },
             Qt::QueuedConnection);
     }));
+}
+
+void DeviceManager::watchForWake()
+{
+    const auto now = std::chrono::steady_clock::now();
+    const qint64 gap = std::chrono::duration_cast<std::chrono::milliseconds>(now - m_lastWakeTick).count();
+    m_lastWakeTick = now;
+    if (gap >= kSleepGapMs) {
+        recoverFromSleep(gap);
+    }
+}
+
+void DeviceManager::recoverFromSleep(qint64 gapMs)
+{
+    const auto now = std::chrono::steady_clock::now();
+    qInfo("the computer woke after %lld s; putting the phones back automatically",
+          static_cast<long long>(gapMs / 1000));
+    if (m_sleepRelocating) {
+        m_sleepRelocate.request_stop();
+        m_sleepRelocating = false;
+    }
+    m_sleepDeadline = now + kSleepRecovery;
+    m_sleepNextScan = now + kSleepFirstScanAfter;
+    m_sleepConnectFailed.clear();
+    m_sleepPending.clear();
+    // Every saved wireless address, not just the ones that were streaming: a phone that
+    // went to sleep with the screen locked dropped its TCP link and needs a fresh
+    // `adb connect` before anything else can reach it.
+    for (const QVariant& entry : m_settings.recentConnections()) {
+        const QString address = entry.toMap().value(QStringLiteral("address")).toString();
+        if (!address.isEmpty() && !address.contains(u"._adb-tls-connect._tcp")) {
+            connectWireless(address, WirelessCall::Wake);
+        }
+    }
+    for (Row& row : m_rows) {
+        if (row.demo != nullptr || row.aoaOnly || row.capture != nullptr || isBoxRow(row) || row.transported ||
+            row.provided) {
+            continue;
+        }
+        const auto phase = row.session.phase;
+        if (!active(phase)) {
+            continue;
+        }
+        m_sleepPending.insert(row.serial);
+        if (row.controller != nullptr && row.controller->active()) {
+            // The phone's server went to sleep with the computer, so the 15 s resume window
+            // cannot succeed; start over from a clean connection once adb has the phone.
+            row.reconnectWhenStopped = false;
+            row.controller->stop();
+        }
+    }
+    if (m_sleepPending.isEmpty()) {
+        return;
+    }
+    if (!m_sleepRetry.isActive()) {
+        m_sleepRetry.start();
+    }
+    QMetaObject::invokeMethod(this, [this] { sleepRecoveryTick(); }, Qt::QueuedConnection);
+}
+
+void DeviceManager::sleepRecoveryTick()
+{
+    const auto now = std::chrono::steady_clock::now();
+    if (m_sleepPending.isEmpty() || now >= m_sleepDeadline) {
+        if (!m_sleepPending.isEmpty()) {
+            qInfo("sleep recovery stopped with %lld phone(s) still offline", static_cast<long long>(m_sleepPending.size()));
+        }
+        m_sleepPending.clear();
+        m_sleepRetry.stop();
+        if (m_sleepRelocating) {
+            m_sleepRelocate.request_stop();
+            m_sleepRelocating = false;
+        }
+        return;
+    }
+    QStringList pending;
+    pending.reserve(m_sleepPending.size());
+    for (const QString& serial : std::as_const(m_sleepPending)) {
+        pending.append(serial);
+    }
+    for (const QString& serial : pending) {
+        const int at = indexOf(serial);
+        const bool online = at >= 0 && m_rows[static_cast<std::size_t>(at)].listed &&
+                            m_rows[static_cast<std::size_t>(at)].state == adb::DeviceState::Device;
+        if (!online) {
+            if (isWireless(serial) && !serial.contains(u"._adb-tls-connect._tcp")) {
+                connectWireless(serial, WirelessCall::Wake);
+            }
+            continue;
+        }
+        Row& row = m_rows[static_cast<std::size_t>(at)];
+        if (!active(row.session.phase) && canConnect(row)) {
+            connectDevice(serial);
+        }
+    }
+    if (now >= m_sleepNextScan && !m_sleepRelocating) {
+        m_sleepNextScan = now + kSleepScanEvery;
+        relocateSleepingPhones();
+    }
+}
+
+void DeviceManager::relocateSleepingPhones()
+{
+    struct Missing {
+        QString id;
+        QString name;
+        QString address;
+    };
+    std::vector<Missing> missing;
+    for (const QVariant& entry : m_settings.recentConnections()) {
+        const QVariantMap map = entry.toMap();
+        const QString address = map.value(QStringLiteral("address")).toString();
+        const QString id = map.value(QStringLiteral("id")).toString();
+        if (address.isEmpty() || id.isEmpty() || address.contains(u"._adb-tls-connect._tcp") ||
+            !m_sleepPending.contains(address)) {
+            continue;
+        }
+        const int at = indexOf(address);
+        if (at >= 0 && m_rows[static_cast<std::size_t>(at)].listed &&
+            m_rows[static_cast<std::size_t>(at)].state == adb::DeviceState::Device) {
+            continue;
+        }
+        missing.push_back(Missing{id, map.value(QStringLiteral("name")).toString(), address});
+    }
+    if (missing.empty()) {
+        return;
+    }
+    m_sleepRelocating = true;
+    qInfo("looking on the network for %lld phone(s) that may have a new address", static_cast<long long>(missing.size()));
+    m_sleepRelocate = std::jthread([this, missing = std::move(missing), client = m_adb](const std::stop_token& stop) {
+        std::vector<LanAddress> own;
+        for (const QNetworkInterface& face : QNetworkInterface::allInterfaces()) {
+            const QNetworkInterface::InterfaceFlags flags = face.flags();
+            if (!flags.testFlag(QNetworkInterface::IsUp) || !flags.testFlag(QNetworkInterface::IsRunning) ||
+                flags.testFlag(QNetworkInterface::IsLoopBack) || flags.testFlag(QNetworkInterface::IsPointToPoint) ||
+                face.type() == QNetworkInterface::Virtual) {
+                continue;
+            }
+            for (const QNetworkAddressEntry& entry : face.addressEntries()) {
+                const QHostAddress ip = entry.ip();
+                if (ip.protocol() == QAbstractSocket::IPv4Protocol) {
+                    own.push_back(LanAddress{.ip = ip.toIPv4Address(), .prefix = entry.prefixLength()});
+                }
+            }
+        }
+        const std::vector<std::uint32_t> hosts = lanHosts(own, kMostProbeHosts);
+        std::vector<std::uint32_t> open;
+        std::mutex openMutex;
+        std::atomic<std::size_t> next{0};
+        auto probe = [&] {
+            while (!stop.stop_requested()) {
+                const std::size_t i = next.fetch_add(1);
+                if (i >= hosts.size()) {
+                    return;
+                }
+                QTcpSocket socket;
+                socket.connectToHost(QHostAddress(hosts[i]), kWirelessPort);
+                if (socket.waitForConnected(kProbeWaitMs)) {
+                    const std::lock_guard lock(openMutex);
+                    open.push_back(hosts[i]);
+                }
+                socket.abort();
+            }
+        };
+        std::vector<std::jthread> workers;
+        for (int i = 0; i < kProbeWorkers; ++i) {
+            workers.emplace_back(probe);
+        }
+        workers.clear();
+        std::vector<std::string> known;
+        if (const adb::AdbResult<std::vector<adb::DeviceEntry>> devices = client.devices(); devices) {
+            for (const adb::DeviceEntry& device : *devices) {
+                known.push_back(device.serial);
+            }
+        }
+        struct Found {
+            QString id;
+            QString name;
+            QString oldAddress;
+            QString address;
+        };
+        std::vector<Found> found;
+        for (const std::uint32_t host : open) {
+            if (stop.stop_requested()) {
+                return;
+            }
+            const QString address = QStringLiteral("%1:%2").arg(QHostAddress(host).toString()).arg(kWirelessPort);
+            if (std::ranges::find(known, address.toStdString()) != known.end()) {
+                continue;
+            }
+            const adb::AdbResult<std::string> serial = client.connect(address.toStdString(), stop);
+            if (!serial || !client.waitForDevice(*serial, stop)) {
+                continue;
+            }
+            const adb::AdbResult<adb::DeviceInfo> info = adb::readDeviceInfo(client, *serial);
+            if (info) {
+                const auto match = std::ranges::find(missing, QString::fromStdString(info->id), &Missing::id);
+                if (match != missing.end()) {
+                    found.push_back(Found{match->id, match->name, match->address, QString::fromStdString(*serial)});
+                    continue;
+                }
+            }
+            (void)client.disconnect(*serial);
+        }
+        QMetaObject::invokeMethod(
+            this,
+            [this, found = std::move(found)] {
+                m_sleepRelocating = false;
+                for (const Found& phone : found) {
+                    m_settings.rememberConnection(phone.address, phone.id);
+                    m_settings.nameConnection(phone.address, phone.name, phone.id);
+                    qInfo("found %s at %s on the network (it was %s)", qUtf8Printable(phone.name),
+                          qUtf8Printable(phone.address), qUtf8Printable(phone.oldAddress));
+                    m_sleepPending.remove(phone.oldAddress);
+                    m_sleepPending.insert(phone.address);
+                    m_sleepConnectFailed.remove(phone.oldAddress);
+                }
+            },
+            Qt::QueuedConnection);
+    });
 }
 
 void DeviceManager::recordTaskRun(QVariantMap entry)

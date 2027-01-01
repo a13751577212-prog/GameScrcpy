@@ -472,7 +472,12 @@ private:
     void advanceScheduledStarts();
     void startScheduled(const QString& task, const QString& serial, bool connected);
     void scheduledUnreachable(const ScheduledStart& start);
-    void connectWireless(const QString& address, bool afterRestart = false);
+    enum class WirelessCall { Scheduled, AdbRestart, Wake };
+    void connectWireless(const QString& address, WirelessCall reason = WirelessCall::Scheduled);
+    void watchForWake();
+    void recoverFromSleep(qint64 gapMs);
+    void sleepRecoveryTick();
+    void relocateSleepingPhones();
     void recordTaskRun(QVariantMap entry);
     void noticeTaskEnd(const QString& task, const QString& name, const QString& phone, const QString& result,
                        const QString& message);
@@ -983,6 +988,15 @@ private:
     std::unique_ptr<PhoneFiles> m_files;
     std::map<QString, DropFeedback> m_drops;
     std::map<QString, std::jthread> m_wirelessCalls;
+    QTimer m_wakeWatch;
+    std::chrono::steady_clock::time_point m_lastWakeTick{};
+    QTimer m_sleepRetry;
+    QSet<QString> m_sleepPending;
+    QSet<QString> m_sleepConnectFailed;
+    std::chrono::steady_clock::time_point m_sleepDeadline{};
+    std::chrono::steady_clock::time_point m_sleepNextScan{};
+    bool m_sleepRelocating = false;
+    std::jthread m_sleepRelocate;
     std::map<std::string, QString, std::less<>> m_moduleTroubles;
     bool m_adbRestarted = false;
     QStringList m_wirelessBeforeOutage;
