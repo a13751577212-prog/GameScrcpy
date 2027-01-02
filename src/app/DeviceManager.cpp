@@ -7058,14 +7058,19 @@ void DeviceManager::relocateMissingPhones()
                 const auto match = std::ranges::find(missing, QString::fromStdString(info->id), &Missing::id);
                 if (match != missing.end()) {
                     // The recovery loop may have brought it back on its old address while
-                    // the scan was still running; then there is nothing to move.
+                    // the scan was still running; then there is nothing to move. Only a
+                    // phone that is really online counts: adb keeps a stale "offline" row
+                    // for the old address after a network drop.
                     bool backAgain = false;
                     if (const adb::AdbResult<std::vector<adb::DeviceEntry>> current = client.devices(); current) {
                         backAgain = std::ranges::any_of(*current, [&](const adb::DeviceEntry& device) {
-                            return device.serial == match->address.toStdString();
+                            return device.serial == match->address.toStdString() &&
+                                   device.state == adb::DeviceState::Device;
                         });
                     }
                     if (!backAgain) {
+                        // Clear the stale (offline) old entry so the phone is not listed twice.
+                        (void)client.disconnect(match->address.toStdString());
                         found.push_back(
                             Found{match->id, match->name, match->address, QString::fromStdString(*serial)});
                         continue;
